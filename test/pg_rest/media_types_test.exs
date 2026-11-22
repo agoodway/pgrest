@@ -15,6 +15,14 @@ defmodule PgRest.MediaTypesTest do
 
   defp accept(type), do: [{"accept", type}]
 
+  # Injects a facts value without PostGIS; the module is not async, so it cannot leak into
+  # concurrently running tests.
+  defp without_postgis do
+    facts = Catalog.facts(Repo)
+    :persistent_term.put({Catalog, Repo, :facts, :server}, %{facts | postgis: nil})
+    on_exit(fn -> Catalog.forget(Repo) end)
+  end
+
   describe "Content-Type" do
     setup do
       start_supervised!({PgRest.Registry, modules: Resources.all()})
@@ -52,7 +60,8 @@ defmodule PgRest.MediaTypesTest do
       assert json(conn)["code"] == "PGRST100"
     end
 
-    test "geo+json is a PGRST107" do
+    test "geo+json is a PGRST107 without PostGIS" do
+      without_postgis()
       conn = call("GET", "/projects", accept("application/geo+json"))
 
       assert conn.status == 406
@@ -63,6 +72,20 @@ defmodule PgRest.MediaTypesTest do
                "hint" => nil,
                "message" => "None of these media types are available: application/geo+json"
              }
+    end
+
+    test "geo+json falls back to JSON without PostGIS" do
+      without_postgis()
+
+      conn =
+        call(
+          "GET",
+          "/projects?select=id&order=id",
+          accept("application/geo+json, application/json;q=0.5")
+        )
+
+      assert conn.status == 200
+      assert header(conn, "content-type") == "application/json; charset=utf-8"
     end
 
     test "the plan type is a PGRST107 while plan_enabled is false (the default)" do

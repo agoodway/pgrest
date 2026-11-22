@@ -9,7 +9,7 @@ defmodule PgRest.Compat.Supabase.Resources do
   """
 
   @modules Enum.map(
-             ~w(User UserProfile BestFriend Channel ChannelDetail Message UserAudit Collection Lab Product Category ProductCategory Cornercase Event Hotel Booking InferenceCase RlsNote PrivateDoc Personal.User Personal.UserNote ActiveUser RecentMessage)a,
+             ~w(User UserProfile BestFriend Channel ChannelDetail Message UserAudit Collection Lab Product Category ProductCategory Cornercase Event Hotel Booking InferenceCase RlsNote PrivateDoc Personal.User Personal.UserNote ActiveUser RecentMessage GeoLandmark GeoLandmarkGeojson)a,
              &Module.concat(PgRest.Compat.Supabase, &1)
            )
 
@@ -373,5 +373,36 @@ defmodule PgRest.Compat.Supabase.RecentMessage do
     )
 
     belongs_to(:channel, PgRest.Compat.Supabase.Channel)
+  end
+end
+
+defmodule PgRest.Compat.Supabase.GeoLandmark do
+  @moduledoc false
+  use Ecto.Schema
+  use PgRest.Resource
+
+  alias PgRest.Compat.Resources.Raw
+
+  @primary_key {:id, :integer, autogenerate: false}
+  @schema_prefix "public"
+  schema "geo_landmarks" do
+    field(:name, :string)
+    field(:position, Raw)
+    field(:outline, Raw)
+  end
+end
+
+defmodule PgRest.Compat.Supabase.GeoLandmarkGeojson do
+  @moduledoc false
+  use Ecto.Schema
+  use PgRest.Resource
+
+  alias PgRest.Compat.Resources.Raw
+
+  @primary_key {:id, :integer, autogenerate: false}
+  @schema_prefix "public"
+  schema "geo_landmarks_geojson" do
+    field(:name, :string)
+    field(:position, Raw)
   end
 end

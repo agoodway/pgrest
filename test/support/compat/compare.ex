@@ -33,11 +33,17 @@ defmodule PgRest.Compat.Compare do
   `headers:` (lowercase names, default `[]`) adds headers to the allowlist for this
   comparison. A repeated header is a list of its values in wire order (two `Set-Cookie`s),
   so it is compared as an ordered value list and never equals one merged `"a, b"` value.
+
+  `ignore_error_hint: true` (default `false`) drops the `hint` member of a JSON error body
+  (status 400 and above) on both sides before comparing; every other member must still match.
+  It records the known deviation for the advisory GRANT hint that Supabase Postgres (`supautils`) adds to
+  `42501` table denials, which PgRest does not reproduce.
   """
   @spec diff(response(), response(), keyword()) :: :ok | {:error, String.t()}
   def diff(expected, actual, opts) do
     sort? = Keyword.get(opts, :sort, false)
-    bodies = bodies(Keyword.get(opts, :compare, :exact), expected, actual, sort?)
+    hint? = Keyword.get(opts, :ignore_error_hint, false)
+    bodies = bodies(Keyword.get(opts, :compare, :exact), expected, actual, {sort?, hint?})
 
     headers = @headers ++ Keyword.get(opts, :headers, [])
 
@@ -47,11 +53,11 @@ defmodule PgRest.Compat.Compare do
     end
   end
 
-  defp bodies(:plan, %{status: status} = expected, %{status: status} = actual, _sort?)
+  defp bodies(:plan, %{status: status} = expected, %{status: status} = actual, _flags)
        when status in 200..299,
        do: plan_shape(expected, "expected") ++ plan_shape(actual, "actual")
 
-  defp bodies(_mode, expected, actual, sort?), do: compare_bodies(expected, actual, sort?)
+  defp bodies(_mode, expected, actual, flags), do: compare_bodies(expected, actual, flags)
 
   defp plan_shape(%{body: body} = response, side) do
     if json?(response), do: json_plan_shape(body, side), else: text_plan_shape(body, side)
@@ -104,17 +110,22 @@ defmodule PgRest.Compat.Compare do
     |> String.downcase()
   end
 
-  defp compare_bodies(%{body: ""}, %{body: ""}, _sort?), do: []
+  defp compare_bodies(%{body: ""}, %{body: ""}, _flags), do: []
 
-  defp compare_bodies(%{body: ""}, actual, _sort?),
+  defp compare_bodies(%{body: ""}, actual, _flags),
     do: ["body: expected empty, got #{inspect(actual.body)}"]
 
-  defp compare_bodies(expected, %{body: ""}, _sort?),
+  defp compare_bodies(expected, %{body: ""}, _flags),
     do: ["body: expected #{inspect(expected.body)}, got empty"]
 
-  defp compare_bodies(expected, actual, sort?) do
+  defp compare_bodies(expected, actual, {sort?, hint?}) do
     if json?(expected) or json?(actual) do
-      compare_json(expected.body, actual.body, sort?)
+      compare_json(
+        expected.body,
+        actual.body,
+        sort?,
+        hint? and error?(expected) and error?(actual)
+      )
     else
       compare_text(expected.body, actual.body)
     end
@@ -138,10 +149,12 @@ defmodule PgRest.Compat.Compare do
   defp compare_text(expected, actual),
     do: ["body (text): expected #{inspect(expected)}, got #{inspect(actual)}"]
 
-  defp compare_json(expected, actual, sort?) do
+  defp error?(%{status: status}), do: status >= 400
+
+  defp compare_json(expected, actual, sort?, drop_hint?) do
     with {:ok, left} <- decode(expected, "expected"),
          {:ok, right} <- decode(actual, "actual") do
-      if normalize(left, sort?) == normalize(right, sort?),
+      if normalize(left, sort?, drop_hint?) == normalize(right, sort?, drop_hint?),
         do: [],
         else: ["body (JSON): expected #{inspect(left)}, got #{inspect(right)}"]
     else
@@ -157,6 +170,8 @@ defmodule PgRest.Compat.Compare do
     end
   end
 
-  defp normalize(list, true) when is_list(list), do: Enum.sort(list)
-  defp normalize(term, _sort?), do: term
+  # Only reached with drop_hint? true, which compare_bodies/3 sets when both statuses are >= 400.
+  defp normalize(%{} = error, sort?, true), do: normalize(Map.delete(error, "hint"), sort?, false)
+  defp normalize(list, true, _drop_hint?) when is_list(list), do: Enum.sort(list)
+  defp normalize(term, _sort?, _drop_hint?), do: term
 end

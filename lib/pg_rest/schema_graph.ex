@@ -42,6 +42,11 @@ defmodule PgRest.SchemaGraph do
       `:m2o` declares the foreign key on this resource; `:o2m` and `:o2o` declare it
       on the target. `columns` pairs are `{source_column, target_column}`.
 
+      Every declared column must be a database column (field source) of its owner: the
+      declaring resource, the target, or the junction resource for the junction sides.
+      Otherwise `build/1` raises `ArgumentError` naming the resource, relationship and
+      column, so the mistake surfaces at registry start.
+
   Every foreign key yields both directions, so a relationship is discoverable from
   either resource even when only one side declares it.
   """
@@ -412,12 +417,15 @@ defmodule PgRest.SchemaGraph do
 
   defp declared_fks(info, infos) do
     for {name, opts} <- info.relationships, opts[:kind] in [:m2o, :o2m, :o2o] do
-      declared_fk(info, name, opts, ensure_registered!(info, name, opts[:target], infos))
+      target = ensure_registered!(info, name, opts[:target], infos)
+      declared_fk(info, name, opts, Map.fetch!(infos, target))
     end
   end
 
-  defp declared_fk(info, name, opts, target) do
+  defp declared_fk(info, name, opts, %{module: target} = target_info) do
     {source_columns, target_columns} = opts |> Keyword.fetch!(:columns) |> Enum.unzip()
+    check_columns!(info, name, source_columns, info)
+    check_columns!(info, name, target_columns, target_info)
     constraint = Keyword.fetch!(opts, :constraint)
 
     case opts[:kind] do
@@ -436,6 +444,23 @@ defmodule PgRest.SchemaGraph do
           {constraint, true, kind == :o2o},
           {nil, name}
         )
+    end
+  end
+
+  # A declared column must be a database column of its owner (a field source), or the
+  # planner fails at request time instead of at start.
+  defp check_columns!(info, name, columns, owner) do
+    known = Map.values(owner.field_sources)
+
+    case Enum.find(columns, &(&1 not in known)) do
+      nil ->
+        :ok
+
+      column ->
+        raise ArgumentError,
+              "#{inspect(info.module)} relationship #{inspect(name)} names column " <>
+                "#{inspect(column)}, which is not a column of #{inspect(owner.module)}. " <>
+                "Columns are: #{inspect(Enum.sort(known))}"
     end
   end
 
@@ -560,6 +585,12 @@ defmodule PgRest.SchemaGraph do
 
     {source_columns, to_junction} = Enum.unzip(source_pairs)
     {from_junction, target_columns} = Enum.unzip(target_pairs)
+
+    junction_info = Map.fetch!(infos, junction_module)
+    check_columns!(info, name, source_columns, info)
+    check_columns!(info, name, to_junction, junction_info)
+    check_columns!(info, name, from_junction, junction_info)
+    check_columns!(info, name, target_columns, Map.fetch!(infos, target))
 
     forward =
       m2m(

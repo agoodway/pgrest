@@ -32,6 +32,7 @@ for stateful? <- [false, true] do
         assert :ok =
                  Compare.diff(@expected, actual,
                    sort: @scenario.sort,
+                   ignore_error_hint: @scenario.ignore_error_hint,
                    compare: @scenario.compare,
                    headers: @scenario.response_headers
                  )

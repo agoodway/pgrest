@@ -1,0 +1,103 @@
+{
+  "search_path/extension-table-not-exposed": {
+    "body": {
+      "code": "PGRST205",
+      "details": null,
+      "hint": null,
+      "message": "Could not find the table 'test.spatial_ref_sys' in the schema cache"
+    },
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 404
+  },
+  "search_path/extension-type-cast": {
+    "body": [
+      {
+        "center": {
+          "coordinates": [
+            -97.5,
+            30.5
+          ],
+          "crs": {
+            "properties": {
+              "name": "EPSG:4326"
+            },
+            "type": "name"
+          },
+          "type": "Point"
+        },
+        "id": 1
+      },
+      {
+        "center": {
+          "coordinates": [
+            -98.5,
+            29.5
+          ],
+          "crs": {
+            "properties": {
+              "name": "EPSG:4326"
+            },
+            "type": "name"
+          },
+          "type": "Point"
+        },
+        "id": 2
+      },
+      {
+        "center": null,
+        "id": 3
+      }
+    ],
+    "headers": {
+      "content-location": "/geo_places?order=id&select=id%2Ccenter%3A%3Ageometry",
+      "content-range": "0-2/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "search_path/extension-type-cast-supabase": {
+    "body": [
+      {
+        "id": 1,
+        "position": {
+          "coordinates": [
+            -97.74,
+            30.28
+          ],
+          "crs": {
+            "properties": {
+              "name": "EPSG:4326"
+            },
+            "type": "name"
+          },
+          "type": "Point"
+        }
+      },
+      {
+        "id": 2,
+        "position": {
+          "coordinates": [
+            -97.75,
+            30.26
+          ],
+          "crs": {
+            "properties": {
+              "name": "EPSG:4326"
+            },
+            "type": "name"
+          },
+          "type": "Point"
+        }
+      }
+    ],
+    "headers": {
+      "content-location": "/geo_landmarks?order=id&select=id%2Cposition%3A%3Ageometry",
+      "content-profile": "public",
+      "content-range": "0-1/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  }
+}

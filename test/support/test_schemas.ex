@@ -292,6 +292,68 @@ defmodule PgRest.GraphTest.ExplJ do
   end
 end
 
+defmodule PgRest.GraphTest.BadSourceColumn do
+  @moduledoc false
+  use Ecto.Schema
+
+  use PgRest.Resource,
+    relationships: [
+      other: [
+        kind: :m2o,
+        target: PgRest.GraphTest.ExplB,
+        columns: [{"nope_id", "id"}],
+        constraint: "bad_source_b_id_fkey"
+      ]
+    ]
+
+  schema "bad_source" do
+    field(:b_id, :integer)
+  end
+end
+
+defmodule PgRest.GraphTest.BadTargetColumn do
+  @moduledoc false
+  use Ecto.Schema
+
+  use PgRest.Resource,
+    relationships: [
+      other: [
+        kind: :m2o,
+        target: PgRest.GraphTest.ExplB,
+        columns: [{"b_id", "nope"}],
+        constraint: "bad_target_b_id_fkey"
+      ]
+    ]
+
+  schema "bad_target" do
+    field(:b_id, :integer)
+  end
+end
+
+defmodule PgRest.GraphTest.BadJunctionColumn do
+  @moduledoc false
+  use Ecto.Schema
+
+  use PgRest.Resource,
+    relationships: [
+      bs: [
+        kind: :m2m,
+        target: PgRest.GraphTest.ExplB,
+        junction: [
+          table: "expl_j",
+          schema: "public",
+          source_columns: [{"id", "nope"}],
+          target_columns: [{"b_id", "id"}],
+          constraints: {"expl_j_a_id_fkey", "expl_j_b_id_fkey"}
+        ]
+      ]
+    ]
+
+  schema "bad_junction" do
+    field(:name, :string)
+  end
+end
+
 defmodule PgRest.GraphTest.ExplAUnregisteredTarget do
   @moduledoc false
   use Ecto.Schema

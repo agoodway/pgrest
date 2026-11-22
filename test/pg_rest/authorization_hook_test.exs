@@ -34,6 +34,17 @@ defmodule PgRest.AuthorizationHookTest do
     end
   end
 
+  defmodule RelationshipPolicy do
+    @moduledoc false
+    @behaviour PgRest.Authorization
+    @impl true
+    def authorize_query(_conn, resource, :read, query, ctx) do
+      relationship = ctx.relationship && Map.take(ctx.relationship, [:kind, :source, :target])
+      send(ctx.report_to, {:relationship, resource, ctx.path, relationship, ctx.embed})
+      {:ok, query, aggregates: true, count: true}
+    end
+  end
+
   defmodule DenyQuery do
     @moduledoc false
     @behaviour PgRest.Authorization
@@ -80,6 +91,15 @@ defmodule PgRest.AuthorizationHookTest do
     receive do
       {event, _, _, _, _} = message when event in [:authorize, :hook] ->
         [message | callback_trace()]
+    after
+      0 -> []
+    end
+  end
+
+  defp relationship_trace do
+    receive do
+      {:relationship, resource, path, relationship, embed} ->
+        [{resource, path, relationship, embed} | relationship_trace()]
     after
       0 -> []
     end
@@ -186,6 +206,38 @@ defmodule PgRest.AuthorizationHookTest do
     conn = get("/projects", tenant(), auth, [{"prefer", "count=exact"}])
     assert header(conn, "content-range") == "0-1/2"
     assert json(get("/projects?select=count()", tenant(), auth)) == [%{"count" => 2}]
+  end
+
+  test "an embed's query hook receives the relationship it resolved through" do
+    conn =
+      get(
+        "/clients?select=id,projects(id,client:clients(id))",
+        %{report_to: self()},
+        RelationshipPolicy
+      )
+
+    assert conn.status == 200
+
+    assert [
+             {Resources.Clients, [], nil, nil},
+             {Resources.Projects, ["projects"],
+              %{kind: :o2m, source: Resources.Clients, target: Resources.Projects}, "projects"},
+             {Resources.Clients, ["projects", "client"],
+              %{kind: :m2o, source: Resources.Projects, target: Resources.Clients}, "clients"}
+           ] == relationship_trace()
+  end
+
+  test "the reserved node keys replace context_builder keys of the same name" do
+    host = %{report_to: self(), relationship: :host, embed: "host", path: :host, root?: :host}
+    conn = get("/clients?select=id,projects(id)", host, RelationshipPolicy)
+
+    assert conn.status == 200
+
+    assert [
+             {Resources.Clients, [], nil, nil},
+             {Resources.Projects, ["projects"],
+              %{kind: :o2m, source: Resources.Clients, target: Resources.Projects}, "projects"}
+           ] == relationship_trace()
   end
 
   test "query narrowing constrains rows and totals even when authorize/4 grants every resource" do

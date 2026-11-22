@@ -20,6 +20,7 @@ defmodule PgRest.Compat.SupabaseRouter do
     tx_end: :commit_allow_override,
     aggregates: true,
     plan_enabled: true,
+    extra_search_path: ["public", "extensions"],
     rls: [
       roles: ["anon", "authenticated", "service_role"],
       jwt: {PgRest.JWT.HS256, secret: {:system, "PGREST_COMPAT_JWT_SECRET"}},
@@ -50,7 +51,8 @@ defmodule PgRest.Compat.SupabaseScopeRouter do
       authorization: PgRest.Compat.SupabaseScopeAuthorization,
       context_builder: &context/2,
       aggregates: true,
-      plan_enabled: true
+      plan_enabled: true,
+      extra_search_path: ["public", "extensions"]
     )
   end
 

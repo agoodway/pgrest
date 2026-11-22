@@ -3,6 +3,8 @@ defmodule PgRest.Compat.Fixture do
   Rebuilds the `pgrest_compat` and `pgrest_supabase` databases and waits for PostgREST
   to see them, and `pgrest_safeupdate` when its server is up.
 
+  PostGIS is enabled in both fixture databases (schema `extensions`, as Supabase installs it).
+
   Test harness only. `load!/0` drops and recreates the databases every run.
   """
 
@@ -18,13 +20,18 @@ defmodule PgRest.Compat.Fixture do
     supabase: {"PGREST_POSTGREST_SUPABASE_URL", "http://localhost:54323"}
   }
 
+  # PostGIS in its own schema, as Supabase installs it; the API roles of the Supabase fixture
+  # get USAGE through each fixture's own SQL (supabase/spatial.sql).
+  @postgis_sql "CREATE SCHEMA IF NOT EXISTS extensions; CREATE EXTENSION IF NOT EXISTS postgis WITH SCHEMA extensions"
+
   # One entry per fixture database. `schema` and `grant` describe the reload-marker view:
   # it lives in the PostgREST instance's default schema and, when `grant` is set, is
   # readable by that anonymous role. `servers` are the PostgREST instances serving it.
   @fixtures %{
     test: %{
       database: "pgrest_compat",
-      sql: [Path.expand("fixture.sql", __DIR__)],
+      postgis?: true,
+      sql: [Path.expand("fixture.sql", __DIR__), Path.expand("spatial.sql", __DIR__)],
       repo: Repo,
       schemas: ["test"],
       schema: "test",
@@ -33,9 +40,11 @@ defmodule PgRest.Compat.Fixture do
     },
     supabase: %{
       database: "pgrest_supabase",
+      postgis?: true,
       sql: [
         Path.expand("supabase/roles.sql", __DIR__),
-        Path.expand("supabase/fixture.sql", __DIR__)
+        Path.expand("supabase/fixture.sql", __DIR__),
+        Path.expand("supabase/spatial.sql", __DIR__)
       ],
       repo: SupabaseRepo,
       schemas: ["public", "personal"],
@@ -49,6 +58,7 @@ defmodule PgRest.Compat.Fixture do
   # has no PostgREST, marker view or sequence baseline.
   @safeupdate %{
     database: "pgrest_safeupdate",
+    postgis?: false,
     sql: [Path.expand("safeupdate.sql", __DIR__)],
     repo: SafeupdateRepo
   }
@@ -232,8 +242,9 @@ defmodule PgRest.Compat.Fixture do
 
   # Postgrex types `query_type: :text` out of its option list, though it is supported.
   @dialyzer {:nowarn_function, run_fixture!: 1}
-  defp run_fixture!(%{database: database, repo: repo, sql: paths}) do
+  defp run_fixture!(%{database: database, repo: repo, sql: paths, postgis?: postgis?}) do
     with_conn(repo, database, fn conn ->
+      if postgis?, do: Postgrex.query!(conn, @postgis_sql, [], query_type: :text)
       Enum.each(paths, &Postgrex.query!(conn, File.read!(&1), [], query_type: :text))
     end)
   end

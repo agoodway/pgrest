@@ -4,6 +4,21 @@ defmodule PgRest.PlugOptionsTest do
   alias PgRest.Compat.Repo
 
   describe "init/1" do
+    test "extra_search_path defaults to public and accepts a list of schemas" do
+      assert PgRest.Options.default(:extra_search_path) == ["public"]
+
+      assert %{extra_search_path: ["public", "extensions"]} =
+               PgRest.Plug.init(repo: Repo, extra_search_path: ["public", "extensions"])
+    end
+
+    test "extra_search_path rejects anything but distinct non-empty schema names" do
+      for bad <- [[], "public", [:public], [""], ["public", "public"], ["a\0b"], nil] do
+        assert_raise ArgumentError, ~r/invalid PgRest.Plug option :extra_search_path/, fn ->
+          PgRest.Plug.init(repo: Repo, extra_search_path: bad)
+        end
+      end
+    end
+
     test "fills every default" do
       assert %{
                repo: Repo,
@@ -21,11 +36,12 @@ defmodule PgRest.PlugOptionsTest do
                statement_timeout: nil,
                aggregates: false,
                plan_enabled: false,
-               rls: nil
+               rls: nil,
+               extra_search_path: ["public"]
              } = opts = PgRest.Plug.init(repo: Repo)
 
       assert opts.anonymous? == (&PgRest.Auth.default_anonymous?/2)
-      assert map_size(opts) == 17
+      assert map_size(opts) == 18
     end
 
     test "keeps valid overrides" do

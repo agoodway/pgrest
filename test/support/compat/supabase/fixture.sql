@@ -672,7 +672,7 @@ VALUES
 -- RLS and privilege objects (not in the upstream fixtures).
 CREATE TABLE public.rls_notes (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  owner text NOT NULL DEFAULT (current_setting('request.jwt.claims', true)::json->>'sub'),
+  owner text NOT NULL DEFAULT (nullif(current_setting('request.jwt.claims', true), '')::json->>'sub'),
   body text CHECK (char_length(body) <= 100),
   slug text UNIQUE
 );
@@ -680,14 +680,14 @@ CREATE TABLE public.rls_notes (
 ALTER TABLE public.rls_notes ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY rls_notes_select ON public.rls_notes FOR SELECT
-  USING (owner = current_setting('request.jwt.claims', true)::json->>'sub');
+  USING (owner = nullif(current_setting('request.jwt.claims', true), '')::json->>'sub');
 CREATE POLICY rls_notes_insert ON public.rls_notes FOR INSERT
-  WITH CHECK (owner = current_setting('request.jwt.claims', true)::json->>'sub');
+  WITH CHECK (owner = nullif(current_setting('request.jwt.claims', true), '')::json->>'sub');
 CREATE POLICY rls_notes_update ON public.rls_notes FOR UPDATE
-  USING (owner = current_setting('request.jwt.claims', true)::json->>'sub')
-  WITH CHECK (owner = current_setting('request.jwt.claims', true)::json->>'sub');
+  USING (owner = nullif(current_setting('request.jwt.claims', true), '')::json->>'sub')
+  WITH CHECK (owner = nullif(current_setting('request.jwt.claims', true), '')::json->>'sub');
 CREATE POLICY rls_notes_delete ON public.rls_notes FOR DELETE
-  USING (owner = current_setting('request.jwt.claims', true)::json->>'sub');
+  USING (owner = nullif(current_setting('request.jwt.claims', true), '')::json->>'sub');
 
 -- Default privileges already granted ALL to the API roles; narrow them for this table.
 REVOKE ALL ON public.rls_notes FROM anon, authenticated;
@@ -715,7 +715,7 @@ CREATE FUNCTION public.whoami()
 RETURNS json LANGUAGE sql STABLE AS $$
   SELECT json_build_object(
     'role', current_user,
-    'claims', current_setting('request.jwt.claims', true)::json
+    'claims', nullif(current_setting('request.jwt.claims', true), '')::json
   );
 $$;
 

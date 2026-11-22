@@ -14,6 +14,10 @@ defmodule PgRest.Compat.Scenario do
       asserts (`["x-test", "set-cookie"]`, default `[]`). They are recorded and compared in
       addition to the semantic allowlist (`PgRest.Compat.Compare.diff/3` `headers:`). Named
       apart from `:headers`, which are the request's.
+    * `:ignore_error_hint` - `true` ignores the `hint` member of an error body when PgRest is
+      compared with PostgREST or with the recording (`PgRest.Compat.Compare.diff/3`); the
+      recording itself is still compared strictly with live PostgREST. Only for the
+      deviation listed in `docs/guides/compatibility.md`
     * `:plug_opts` - merged into the `PgRest.Plug` options
     * `:only` - `:both` (default) or `:pgrest`; `:pgrest` scenarios carry an inline
       `expect: %{status:, headers:, body:}`
@@ -55,6 +59,7 @@ defmodule PgRest.Compat.Scenario do
     body: nil,
     sort: false,
     response_headers: [],
+    ignore_error_hint: false,
     plug_opts: [],
     only: :both,
     server: :default,

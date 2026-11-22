@@ -42,7 +42,7 @@ defmodule PgRest.Write.Modify do
   @doc "Runs the `PATCH` (`:update`) or `DELETE` (`:delete`) and sends the response."
   @spec run(Plug.Conn.t(), map(), map(), Request.t(), map(), :update | :delete) :: Plug.Conn.t()
   def run(conn, opts, config, %Request{} = request, context, kind) do
-    with {:ok, _provisional} <- Negotiate.negotiate(request),
+    with {:ok, _provisional} <- Negotiate.negotiate(request, context),
          {:ok, columns} <- columns(kind, request),
          {:ok, state} <- authorize(conn, config, request, context, kind),
          request = %{request | authorization_state: state},
@@ -61,7 +61,7 @@ defmodule PgRest.Write.Modify do
              config,
              request,
              job,
-             &statement(kind, opts, request, job, &1)
+             &statement(kind, opts, request, job, context.postgis, &1)
            ) do
       respond(conn, result, request, job, media, kind)
     else
@@ -133,21 +133,23 @@ defmodule PgRest.Write.Modify do
   defp writes?(:delete, _job), do: true
   defp writes?(:update, %{columns: columns}), do: columns != []
 
-  defp statement(:update, opts, request, job, keys) do
+  defp statement(:update, opts, request, job, postgis, keys) do
     SQL.update(job.plan.resource, job.input, job.plan, job.returning,
       repo: opts.repo,
       columns: job.columns,
       missing: request.prefer.missing,
       defaults: job.defaults,
       media: job.media,
+      postgis: postgis,
       keys: keys
     )
   end
 
-  defp statement(:delete, opts, _request, job, keys) do
+  defp statement(:delete, opts, _request, job, postgis, keys) do
     SQL.delete(job.plan.resource, job.plan, job.returning,
       repo: opts.repo,
       media: job.media,
+      postgis: postgis,
       keys: keys
     )
   end

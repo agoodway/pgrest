@@ -65,6 +65,8 @@ defmodule PgRest.SQL.Write do
       and keys used by transactional checks remain uncapped
     * `:media` - the `PgRest.MediaType` of the representation (default JSON): an object type
       unwraps a single row, `nulls=stripped` strips nulls, CSV renders text
+    * `:postgis` - the `PgRest.Catalog.Facts` `postgis` fact; a geo+json representation
+      qualifies `ST_AsGeoJSON` with its schema
     * `:keys` - `[field_name]`, the primary key fields to return as `pgrst_keys`
     * `:key` - `[{column, text}]`, a `PUT`'s URL key: only the payload element whose column equals
       the text (cast by Postgres to the column's type, as `json_populate_record` reads it) is
@@ -190,7 +192,7 @@ defmodule PgRest.SQL.Write do
   defp represent(plan, ctes, source, extras, builder, opts) do
     plan = Plan.Read.put_media(plan, Keyword.get(opts, :media, MediaType.json()))
 
-    Read.statement(plan, %{repo: builder.repo},
+    Read.statement(plan, %{repo: builder.repo, postgis: Keyword.get(opts, :postgis)},
       source: {source, builder},
       ctes: ctes,
       extra: extras.keys,
@@ -379,7 +381,7 @@ defmodule PgRest.SQL.Write do
   @doc """
   Compiles a `PATCH` into `{sql, params}`. `input` is `{:raw, json, keys}` (one object, or an
   array of one) and `opts` as for `insert/3` (`:repo`, `:columns`, `:missing`, `:defaults`,
-  `:media`, `:keys`).
+  `:media`, `:postgis`, `:keys`).
 
   The columns `SET` are `opts[:columns]` (default: the keys), taken from the payload by
   `json_populate_recordset`, so every value arrives in its column's catalog type. With none

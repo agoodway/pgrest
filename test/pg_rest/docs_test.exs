@@ -30,4 +30,34 @@ defmodule PgRest.DocsTest do
       end
     end
   end
+
+  describe "PostGIS docs" do
+    test "README claims geo+json only as documented" do
+      readme = File.read!("README.md")
+      assert readme =~ "application/geo+json"
+      refute readme =~ "spatial_json"
+      refute readme =~ ~r/spatial (filter|operator)s? (are|is) supported/i
+    end
+
+    test "compatibility guide lists the PostGIS differences" do
+      guide = File.read!("docs/guides/compatibility.md")
+      refute guide =~ "is never offered (no PostGIS)"
+      assert guide =~ "without PostGIS"
+      assert guide =~ "after_load/2"
+      assert guide =~ "GeoJSON in ordinary JSON"
+    end
+
+    test "the PostGIS guide shows the cast view and no PgRest-only option" do
+      guide = File.read!("docs/guides/postgis.md")
+      assert guide =~ "security_invoker"
+      assert guide =~ "::extensions.geometry"
+      refute guide =~ "spatial_json:"
+    end
+
+    test "CHANGELOG has a 0.3.0 entry naming geo+json and the relationship check" do
+      changelog = File.read!("CHANGELOG.md")
+      assert changelog =~ ~r/## 0\.3\.0/
+      for text <- ["application/geo+json", "relationship"], do: assert(changelog =~ text)
+    end
+  end
 end

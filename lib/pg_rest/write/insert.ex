@@ -36,7 +36,7 @@ defmodule PgRest.Write.Insert do
   @spec run(Plug.Conn.t(), map(), map(), Request.t(), map(), [{String.t(), String.t()}] | nil) ::
           Plug.Conn.t()
   def run(conn, opts, config, %Request{} = request, context, key \\ nil) do
-    with {:ok, _provisional} <- Negotiate.negotiate(request),
+    with {:ok, _provisional} <- Negotiate.negotiate(request, context),
          {:ok, columns} <- Write.columns(request.params),
          {:ok, conflict} <- conflict(config, request),
          operations = operations(conflict),
@@ -69,7 +69,13 @@ defmodule PgRest.Write.Insert do
            ),
          job = job(config, planned, built, conflict, media),
          {:ok, result} <-
-           Write.execute(opts, config, request, job, &statement(opts, config, request, job, &1)) do
+           Write.execute(
+             opts,
+             config,
+             request,
+             job,
+             &statement(opts, config, request, job, context.postgis, &1)
+           ) do
       respond(conn, result, request, job, media, config)
     else
       {:error, error} -> Responder.error(conn, error)
@@ -212,7 +218,7 @@ defmodule PgRest.Write.Insert do
     })
   end
 
-  defp statement(opts, config, request, job, keys) do
+  defp statement(opts, config, request, job, postgis, keys) do
     SQL.insert(config.module, job.input,
       repo: opts.repo,
       source_query: job.plan.source_query,
@@ -224,6 +230,7 @@ defmodule PgRest.Write.Insert do
       returning_plan: if(job.representation?, do: job.plan),
       hook_limit: job.plan.hook_limit,
       media: job.media,
+      postgis: postgis,
       keys: keys
     )
   end

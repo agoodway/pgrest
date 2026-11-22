@@ -27,7 +27,7 @@ defmodule PgRest.Plug do
       served request after parsing, with the schema `graph` in `opts`; only RLS mode with
       `jwt: :context` needs it before routing (without `graph`). The plug overrides `repo`,
       `authorization`, `max_limit`, `max_embed_depth`, `aggregates`, `plan_enabled`,
-      `count_modes`, `graph` and `authenticated?`; only RLS mode also sets `jwt_claims`
+      `count_modes`, `graph`, `postgis` and `authenticated?`; only RLS mode also sets `jwt_claims`
       and `db_role`.
     * `:authorization` - a `PgRest.Authorization` module (default `nil`)
     * `:require_filters_for_mutations` - `true` (default) rejects `PATCH`/`DELETE`
@@ -55,6 +55,10 @@ defmodule PgRest.Plug do
       for the `:explain` and `analyze` gates.
     * `:rls` - RLS mode (default `nil`): every request runs as a database role from its JWT,
       with PostgREST's request GUCs and an optional `pre_request` function. See `PgRest.Auth`.
+    * `:extra_search_path` - schemas appended to every request's `search_path` after the
+      resource schemas (default `["public"]`), like PostgREST's `db-extra-search-path`:
+      extension types and functions there (PostGIS in `extensions`) resolve, and no endpoint
+      is created for them.
     * `:anonymous?` - without `:rls`, `(conn, context -> boolean)` deciding whether a request is
       anonymous, so a `42501` is a 401, else a 403 (default `&PgRest.Auth.default_anonymous?/2`).
 
@@ -209,6 +213,9 @@ defmodule PgRest.Plug do
   defp validate!(:tx_end, value),
     do: Options.validate_tx_end!(value)
 
+  defp validate!(:extra_search_path, value),
+    do: check!(:extra_search_path, schema_names?(value), value)
+
   defp validate!(:anonymous?, value), do: check!(:anonymous?, is_function(value, 2), value)
   defp validate!(:statement_cache, value), do: validate_cache!(value)
   defp validate!(:statement_timeout, value), do: validate_timeout!(value)
@@ -233,6 +240,16 @@ defmodule PgRest.Plug do
     valid? = is_binary(value) and match?({:ok, _ms}, Executor.interval_ms(value))
     check!(:statement_timeout, valid?, value)
   end
+
+  defp schema_names?([_ | _] = names),
+    do: Enum.all?(names, &schema_name?/1) and Enum.uniq(names) == names
+
+  defp schema_names?(_other), do: false
+
+  defp schema_name?(name) when is_binary(name),
+    do: name != "" and not String.contains?(name, <<0>>)
+
+  defp schema_name?(_other), do: false
 
   defp pos?(value), do: is_integer(value) and value > 0
 
@@ -501,8 +518,9 @@ defmodule PgRest.Plug do
          invocation = Args.invocation(request),
          {keys, _filters} = Args.split(request, invocation),
          {:ok, function} <- Resolver.resolve(snapshot, schema, name, keys, invocation),
-         {:ok, request} <- validate_prefer(request, opts, function),
-         opts = Map.put(opts, :graph, Snapshot.graph(snapshot, schema)),
+         {:ok, request, facts} <- validate_prefer(request, opts, function),
+         opts =
+           opts |> Map.put(:graph, Snapshot.graph(snapshot, schema)) |> Map.put(:facts, facts),
          {:ok, conn} <- authenticate(request.conn, opts) do
       rescuing(conn, opts, fn ->
         request = Request.put_auth(%{request | conn: conn}, conn.private.pgrest_auth)
@@ -535,7 +553,7 @@ defmodule PgRest.Plug do
     {conn, context} = with_context(conn, opts)
 
     with :ok <- Authorization.check(opts.authorization, conn, function, :execute, context),
-         {:ok, _provisional} <- Negotiate.negotiate(request),
+         {:ok, _provisional} <- Negotiate.negotiate(request, context),
          {:ok, plan} <-
            Translate.guard_db(
              fn -> Planner.plan_call(request, function, context) end,
@@ -544,7 +562,8 @@ defmodule PgRest.Plug do
            ),
          {:ok, media} <-
            Negotiate.resolve(request, plan, conn, context, mutating?: mutating?(plan)),
-         statement = Read.statement(Plan.Read.put_media(plan, media), context),
+         statement =
+           Read.statement(Plan.Read.put_media(plan, media), context, head?: head?(request)),
          exec =
            opts
            |> Executor.config(plan, request.prefer)
@@ -572,8 +591,9 @@ defmodule PgRest.Plug do
     with :ok <- check_introspection(opts),
          {:ok, snapshot, {schema, _} = profile, config} <- resolve(conn, opts, table),
          {:ok, request} <- Request.from_conn(conn, Map.put(opts, :profile, profile)),
-         {:ok, request} <- validate_prefer(request, opts, nil),
-         opts = Map.put(opts, :graph, Snapshot.graph(snapshot, schema)),
+         {:ok, request, facts} <- validate_prefer(request, opts, nil),
+         opts =
+           opts |> Map.put(:graph, Snapshot.graph(snapshot, schema)) |> Map.put(:facts, facts),
          {:ok, conn} <- authenticate(request.conn, opts) do
       rescuing(conn, opts, fn -> serve_authenticated(conn, opts, config, request) end)
     else
@@ -602,7 +622,7 @@ defmodule PgRest.Plug do
            Translate.guard_db(fn -> {:ok, Catalog.facts(opts.repo)} end, Auth.role(request)),
          {:ok, prefer} <- PreferParser.validate(prefer, facts),
          :ok <- check_max_affected(prefer, function) do
-      {:ok, %{request | prefer: prefer}}
+      {:ok, %{request | prefer: prefer}, facts}
     end
   end
 
@@ -719,13 +739,17 @@ defmodule PgRest.Plug do
     end
   end
 
+  defp head?(%Request{method: "HEAD"}), do: true
+  defp head?(_request), do: false
+
   defp read(conn, opts, config, request) do
     {conn, context} = with_context(conn, opts)
 
-    with {:ok, _provisional} <- Negotiate.negotiate(request),
+    with {:ok, _provisional} <- Negotiate.negotiate(request, context),
          {:ok, plan} <- plan(request, config.module, context, opts),
          {:ok, media} <- Negotiate.resolve(request, plan, conn, context),
-         statement = Read.statement(Plan.Read.put_media(plan, media), context),
+         statement =
+           Read.statement(Plan.Read.put_media(plan, media), context, head?: head?(request)),
          exec = Executor.config(opts, plan, request.prefer),
          {:ok, result} <- execute(opts, request, statement, plan, media, exec) do
       respond(conn, result, request, plan, media)
@@ -786,7 +810,7 @@ defmodule PgRest.Plug do
       Map.put(
         opts,
         :transaction,
-        Auth.transaction(conn, conn.private.pgrest_auth, opts.rls, Catalog.facts(opts.repo))
+        Auth.transaction(conn, conn.private.pgrest_auth, opts.rls, facts(opts))
       )
 
   # The planner context, also stored in `conn.private[:pgrest_context]` for `after_load`.
@@ -811,10 +835,16 @@ defmodule PgRest.Plug do
       plan_enabled: opts.plan_enabled,
       count_modes: opts.count_modes,
       graph: opts.graph,
-      authenticated?: auth.authenticated?
+      authenticated?: auth.authenticated?,
+      postgis: facts(opts).postgis
     })
     |> Map.merge(rls_context(opts.rls, auth))
   end
+
+  # The facts `validate_prefer/3` read (under `Translate.guard_db/3`) before the request
+  # transaction; a path that did not read them reads the cache, warm by then.
+  defp facts(%{facts: %Catalog.Facts{} = facts}), do: facts
+  defp facts(opts), do: Catalog.facts(opts.repo)
 
   # Outside RLS mode `jwt_claims` and `db_role` stay the builder's.
   defp rls_context(nil, _auth), do: %{}

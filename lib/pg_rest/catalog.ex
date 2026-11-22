@@ -68,6 +68,14 @@ defmodule PgRest.Catalog do
       WHERE rolname = session_user), false)
   """
 
+  # The PostGIS extension, when installed: its schema (quoted by callers) and version.
+  @postgis_sql """
+  SELECT n.nspname::text, e.extversion::text
+  FROM pg_catalog.pg_extension e
+  JOIN pg_catalog.pg_namespace n ON n.oid = e.extnamespace
+  WHERE e.extname = 'postgis'
+  """
+
   # PostgREST's `queryRoleSettings`: the `ALTER ROLE ... SET` settings (database-wide, as
   # `rolconfig`) of every role the login role is a member of, limited to the settings that role
   # may set (`user` context, or on 15+ a `SET` privilege), without
@@ -97,18 +105,21 @@ defmodule PgRest.Catalog do
   defmodule Facts do
     @moduledoc """
     Server-wide facts `PgRest.Catalog.facts/1` reads once per repo: the timezone names
-    `Prefer: timezone` accepts, the server version, whether the login role bypasses RLS, and
-    the `ALTER ROLE ... SET` settings of the roles it may switch to (`%{role => [{name, value}]}`).
+    `Prefer: timezone` accepts, the server version, whether the login role bypasses RLS, the
+    `ALTER ROLE ... SET` settings of the roles it may switch to (`%{role => [{name, value}]}`),
+    and `postgis`: `%{schema: schema, version: version}` of the PostGIS extension, `nil`
+    without it (`application/geo+json` is offered only when it is set).
     """
 
     @enforce_keys [:timezones, :server_version_num, :bypasses_rls?]
-    defstruct [:timezones, :server_version_num, :bypasses_rls?, role_settings: %{}]
+    defstruct [:timezones, :server_version_num, :bypasses_rls?, role_settings: %{}, postgis: nil]
 
     @type t :: %__MODULE__{
             timezones: MapSet.t(String.t()),
             server_version_num: pos_integer(),
             bypasses_rls?: boolean(),
-            role_settings: %{String.t() => [{String.t(), String.t()}]}
+            role_settings: %{String.t() => [{String.t(), String.t()}]},
+            postgis: %{schema: String.t(), version: String.t()} | nil
           }
   end
 
@@ -160,8 +171,8 @@ defmodule PgRest.Catalog do
   The server facts of `repo` (`PgRest.Catalog.Facts`): the `pg_timezone_names`, the
   `server_version_num` and whether the login role (`session_user`, never `current_user`) is a
   superuser or `BYPASSRLS`, and the role settings RLS mode applies (PostgREST's
-  `queryRoleSettings`). Two queries, cached under `{PgRest.Catalog, repo, :facts, :server}`
-  until `forget/1`.
+  `queryRoleSettings`) and the PostGIS extension. Three queries, cached under
+  `{PgRest.Catalog, repo, :facts, :server}` until `forget/1`.
 
   `PgRest.Plug` warms it before opening the request transaction, so the query never runs after
   a request switched roles. A failure raises and is not cached.
@@ -183,8 +194,16 @@ defmodule PgRest.Catalog do
       timezones: MapSet.new(zones),
       server_version_num: version,
       bypasses_rls?: bypasses?,
-      role_settings: fetch_role_settings(repo, version)
+      role_settings: fetch_role_settings(repo, version),
+      postgis: fetch_postgis(repo)
     }
+  end
+
+  defp fetch_postgis(repo) do
+    case repo.query!(@postgis_sql, [], repo_opts()) do
+      %{rows: [[schema, version]]} -> %{schema: schema, version: version}
+      %{rows: []} -> nil
+    end
   end
 
   # `has_parameter_privilege/3` exists from Postgres 15.

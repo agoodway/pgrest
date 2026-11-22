@@ -46,7 +46,7 @@ Run the full `mix test`, then `mix test --only differential`, then
 `mix test --only js`, serially. Do not probe live PostgREST while a suite runs:
 each invocation rebuilds the fixture and reloads the schema cache.
 
-`MIX_ENV=test mix pgrest.compat.record <area>` records v14.18 expectations.
+`MIX_ENV=test mix pgrest.compat.record <area>` records v14.18 expectations. Scenarios re-recorded when the test server moved to Postgres 17 are listed in [pg17-drift.md](pg17-drift.md).
 RPC POSTs roll back by default. A commit-path regression must explicitly set
 `stateful: true` and `Prefer: tx=commit`, leave committed fixture rows unchanged,
 and verify side effects separately. The runner resets sequences before and after

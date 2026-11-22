@@ -31,7 +31,18 @@ defmodule PgRest.Authorization do
   `context.graph` and `context.plan_enabled` are unstable planner data; callbacks
   should use their own application keys and the documented identity/path fields.
   Both callbacks receive `context.path` (embed output names) and `context.root?`;
-  a junction appends its table name to the embed path.
+  a junction appends its table name to the embed path. When a read authorizes an embed,
+  `context.relationship` is the `PgRest.SchemaGraph.Relationship` the embed resolved to
+  (`source`, `target`, `assoc`, columns) and `context.embed` the name the request gave the embed
+  (a table, constraint or column name as PostgREST resolves them); both are `nil` for the root
+  and a junction. A policy can authorize the embed by the relationship rather than by the
+  resource it targets; the embed name is request input, so check it against the relationship's
+  columns before trusting it.
+
+  `path`, `root?`, `relationship` and `embed` are reserved context keys: PgRest writes them on
+  every node a read authorizes, over any value a `context_builder` put under the same key
+  (`relationship` and `embed` are `nil` for the root and a junction). Keep host data under other
+  keys.
 
   ## Differences from PostgREST
 

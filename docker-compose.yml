@@ -1,17 +1,24 @@
 # TEST HARNESS ONLY. Superuser credentials and a superuser anon role; never deploy this.
 services:
   db:
-    image: postgres:16
-    command: postgres -c shared_preload_libraries=pg_stat_statements
+    # Supabase Postgres 17 with PostGIS available; digest read 2026-11-19.
+    image: supabase/postgres:17.6.1.131@sha256:42088c86593e0d4f47b2b2bd3c964cee31a1bbc8e560619fd3e84e5fdd973f6d
+    command: postgres -c config_file=/etc/postgresql/postgresql.conf
     environment:
-      POSTGRES_USER: postgres
+      POSTGRES_HOST: /var/run/postgresql
       POSTGRES_PASSWORD: postgres
     volumes:
+      # Replaces the image's own init directory, so Supabase's bundled migrations do not run.
+      - ./docker/supabase-initdb:/docker-entrypoint-initdb.d
       # Creates the Supabase API roles on a fresh container, so postgrest_supabase can log in
-      # as `authenticator` before Fixture.load!/0 has ever run.
-      - ./test/support/compat/supabase/roles.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+      # as `authenticator` before Fixture.load!/0 has ever run. It sits outside the init
+      # directory (mounting it inside would leave a stub file in the host directory) and
+      # 00-postgres.sql includes it.
+      - ./test/support/compat/supabase/roles.sql:/harness/roles.sql:ro
     ports:
       - "127.0.0.1:54320:5432"
+    # The postgres role exists before this passes: the entrypoint's temporary init server
+    # listens on the unix socket only, so the TCP probe succeeds only after init finishes.
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
       interval: 2s
@@ -27,6 +34,7 @@ services:
       PGRST_DB_URI: postgres://postgres:postgres@db:5432/pgrest_compat
       PGRST_DB_SCHEMAS: test
       PGRST_DB_ANON_ROLE: postgres
+      PGRST_DB_EXTRA_SEARCH_PATH: public,extensions
       PGRST_DB_TX_END: commit-allow-override
       PGRST_DB_PLAN_ENABLED: "true"
       PGRST_DB_AGGREGATES_ENABLED: "true"
@@ -44,6 +52,7 @@ services:
       PGRST_DB_URI: postgres://postgres:postgres@db:5432/pgrest_compat
       PGRST_DB_SCHEMAS: test
       PGRST_DB_ANON_ROLE: postgres
+      PGRST_DB_EXTRA_SEARCH_PATH: public,extensions
       PGRST_DB_TX_END: commit-allow-override
       PGRST_DB_PLAN_ENABLED: "true"
       PGRST_DB_MAX_ROWS: "2"
@@ -60,6 +69,7 @@ services:
       PGRST_DB_URI: postgres://authenticator:authenticator@db:5432/pgrest_supabase
       PGRST_DB_SCHEMAS: public,personal
       PGRST_DB_ANON_ROLE: anon
+      PGRST_DB_EXTRA_SEARCH_PATH: public,extensions
       PGRST_JWT_SECRET: reallyreallyreallyreallyverysafe
       PGRST_DB_PRE_REQUEST: public.check_request
       PGRST_DB_TX_END: commit-allow-override

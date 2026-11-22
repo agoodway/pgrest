@@ -8,7 +8,7 @@ defmodule PgRest.Compat.Resources do
   """
 
   @modules Enum.map(
-             ~w(Sponsors Competitors ForeignItems NullableKeyView Unicode Items ComplexItems Clients Projects Tasks Users UsersTasks Comments Files TouchedFiles Students StudentsInfo Country Capital FamilyTree Managers Organizations Addresses Orders Entities ChildEntities GrandchildEntities Tsearch Ranges CompoundPk NoPk Employees OnlyPk UnitTest WebContent CarBrands CarModels Timestamps TiobePls AmbigA AmbigB AmbigAb NullableFkParent NullableFkChild CsvEdge CsvEdgeCases DefaultsDemo TypeCases Accounts SafeUpdateItems SafeDeleteItems UnsafeUpdateItems UnsafeDeleteItems Stuff LocTest PgrestAfterLoc PutGuc PutNumeric Trash TrashDetails ProjectInvoices BudgetCategories BudgetExpenses Factories ProcessCategories Processes ProcessCosts Supervisors ProcessSupervisor FactoryBuildings)a,
+             ~w(Sponsors Competitors ForeignItems NullableKeyView Unicode Items ComplexItems Clients Projects Tasks Users UsersTasks Comments Files TouchedFiles Students StudentsInfo Country Capital FamilyTree Managers Organizations Addresses Orders Entities ChildEntities GrandchildEntities Tsearch Ranges CompoundPk NoPk Employees OnlyPk UnitTest WebContent CarBrands CarModels Timestamps TiobePls AmbigA AmbigB AmbigAb NullableFkParent NullableFkChild CsvEdge CsvEdgeCases DefaultsDemo TypeCases Accounts SafeUpdateItems SafeDeleteItems UnsafeUpdateItems UnsafeDeleteItems Stuff LocTest PgrestAfterLoc PutGuc PutNumeric Trash TrashDetails ProjectInvoices BudgetCategories BudgetExpenses Factories ProcessCategories Processes ProcessCosts Supervisors ProcessSupervisor FactoryBuildings GeoPlaces GeoPlacePoints GeoParcels GeoShapes GeoCurves GeoEmpty GeoPlacesGeojson GeoPlacePointsGeojson)a,
              &Module.concat(__MODULE__, &1)
            )
 
@@ -1035,6 +1035,143 @@ defmodule PgRest.Compat.Resources do
       field(:type, :string)
       field(:inspections, :map)
       belongs_to(:factory, PgRest.Compat.Resources.Factories, type: :integer)
+    end
+  end
+
+  defmodule GeoPlaces do
+    @moduledoc false
+    use Ecto.Schema
+    use PgRest.Resource
+
+    alias PgRest.Compat.Resources.Raw
+
+    @primary_key {:id, :integer, autogenerate: false}
+    @schema_prefix "test"
+    schema "geo_places" do
+      field(:name, :string)
+      field(:location, Raw)
+      field(:area, Raw)
+      field(:center, Raw)
+      has_many(:geo_place_points, PgRest.Compat.Resources.GeoPlacePoints, foreign_key: :place_id)
+    end
+  end
+
+  defmodule GeoPlacePoints do
+    @moduledoc false
+    use Ecto.Schema
+    use PgRest.Resource
+
+    alias PgRest.Compat.Resources.Raw
+
+    @primary_key {:id, :integer, autogenerate: false}
+    @schema_prefix "test"
+    schema "geo_place_points" do
+      field(:label, :string)
+      field(:position, Raw)
+      field(:outline, Raw)
+
+      belongs_to(:geo_place, PgRest.Compat.Resources.GeoPlaces,
+        foreign_key: :place_id,
+        type: :integer
+      )
+    end
+  end
+
+  defmodule GeoParcels do
+    @moduledoc false
+    use Ecto.Schema
+    use PgRest.Resource
+
+    alias PgRest.Compat.Resources.Raw
+
+    @primary_key {:id, :integer, autogenerate: false}
+    @schema_prefix "test"
+    schema "geo_parcels" do
+      field(:code, :string)
+      field(:boundary, Raw)
+      field(:footprint, Raw)
+    end
+  end
+
+  defmodule GeoShapes do
+    @moduledoc false
+    use Ecto.Schema
+    use PgRest.Resource
+
+    alias PgRest.Compat.Resources.Raw
+
+    @primary_key {:id, :integer, autogenerate: false}
+    @schema_prefix "test"
+    schema "geo_shapes" do
+      field(:label, :string)
+      field(:shape, Raw)
+    end
+  end
+
+  defmodule GeoCurves do
+    @moduledoc false
+    use Ecto.Schema
+    use PgRest.Resource
+
+    alias PgRest.Compat.Resources.Raw
+
+    @primary_key {:id, :integer, autogenerate: false}
+    @schema_prefix "test"
+    schema "geo_curves" do
+      field(:shape, Raw)
+    end
+  end
+
+  defmodule GeoEmpty do
+    @moduledoc false
+    use Ecto.Schema
+    use PgRest.Resource
+
+    alias PgRest.Compat.Resources.Raw
+
+    @primary_key {:id, :integer, autogenerate: false}
+    @schema_prefix "test"
+    schema "geo_empty" do
+      field(:shape, Raw)
+    end
+  end
+
+  defmodule GeoPlacesGeojson do
+    @moduledoc false
+    use Ecto.Schema
+    use PgRest.Resource
+
+    alias PgRest.Compat.Resources.Raw
+
+    @primary_key {:id, :integer, autogenerate: false}
+    @schema_prefix "test"
+    schema "geo_places_geojson" do
+      field(:name, :string)
+      field(:center, Raw)
+
+      has_many(:geo_place_points_geojson, PgRest.Compat.Resources.GeoPlacePointsGeojson,
+        foreign_key: :place_id
+      )
+    end
+  end
+
+  defmodule GeoPlacePointsGeojson do
+    @moduledoc false
+    use Ecto.Schema
+    use PgRest.Resource
+
+    alias PgRest.Compat.Resources.Raw
+
+    @primary_key {:id, :integer, autogenerate: false}
+    @schema_prefix "test"
+    schema "geo_place_points_geojson" do
+      field(:label, :string)
+      field(:position, Raw)
+
+      belongs_to(:geo_places_geojson, PgRest.Compat.Resources.GeoPlacesGeojson,
+        foreign_key: :place_id,
+        type: :integer
+      )
     end
   end
 end

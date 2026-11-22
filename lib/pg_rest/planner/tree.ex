@@ -171,8 +171,17 @@ defmodule PgRest.Planner.Tree do
          do: {:ok, sources}
   end
 
-  defp authorize_entry({key, module, path, params}, {sources, bases}, request, context, opts) do
-    ctx = Map.merge(context, %{path: path, root?: path == []})
+  defp authorize_entry(
+         {key, module, path, params, edge},
+         {sources, bases},
+         request,
+         context,
+         opts
+       ) do
+    ctx =
+      context
+      |> Map.merge(%{path: path, root?: path == []})
+      |> Map.merge(edge_context(edge))
 
     source_opts = [
       authorize?: path != [] or Keyword.get(opts, :authorize?, true),
@@ -226,11 +235,18 @@ defmodule PgRest.Planner.Tree do
     end
   end
 
-  defp authorized_modules(%{module: module, children: children}, path, params) do
-    [{{path, :read}, module, path, params} | Enum.flat_map(children, &child_modules(&1, path))]
+  # The embed that reaches a node: its resolved relationship and the name the request gave it.
+  defp edge_context(nil), do: %{relationship: nil, embed: nil}
+  defp edge_context({rel, embed}), do: %{relationship: rel, embed: embed.name}
+
+  defp authorized_modules(%{module: module, children: children}, path, params, edge \\ nil) do
+    [
+      {{path, :read}, module, path, params, edge}
+      | Enum.flat_map(children, &child_modules(&1, path))
+    ]
   end
 
-  defp child_modules(%{rel: rel, node: node, out: out}, parent) do
+  defp child_modules(%{embed: embed, rel: rel, node: node, out: out}, parent) do
     path = parent ++ [out]
 
     junction =
@@ -239,10 +255,10 @@ defmodule PgRest.Planner.Tree do
           []
 
         %{module: module} ->
-          [{Plan.Read.junction_key(path), module, Plan.Read.junction_path(path, module), []}]
+          [{Plan.Read.junction_key(path), module, Plan.Read.junction_path(path, module), [], nil}]
       end
 
-    junction ++ authorized_modules(node, path, [])
+    junction ++ authorized_modules(node, path, [], {rel, embed})
   end
 
   @doc "Every resource module of the raw tree."

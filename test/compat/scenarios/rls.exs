@@ -34,7 +34,8 @@ base = %{fixture: :supabase}
     headers: [rb],
     body: %{body: "x", slug: "anon"},
     stateful: true,
-    response_headers: challenge
+    response_headers: challenge,
+    ignore_error_hint: true
   },
   %{
     id: "rls/alice-insert-for-bob",
@@ -77,12 +78,18 @@ base = %{fixture: :supabase}
   },
 
   # --- 401 vs 403 --------------------------------------------------------------------------------
-  %{id: "rls/private-docs-anon", path: "/private_docs", response_headers: challenge},
+  %{
+    id: "rls/private-docs-anon",
+    path: "/private_docs",
+    response_headers: challenge,
+    ignore_error_hint: true
+  },
   %{
     id: "rls/private-docs-authenticated",
     path: "/private_docs",
     headers: [user.("alice")],
-    response_headers: challenge
+    response_headers: challenge,
+    ignore_error_hint: true
   },
   %{
     id: "rls/privileged-hello-anon",

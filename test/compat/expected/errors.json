@@ -63,7 +63,7 @@
     "body": {
       "code": "42501",
       "details": null,
-      "hint": null,
+      "hint": "Grant the required privileges to the current role with: GRANT SELECT ON public.private_docs TO anon;",
       "message": "permission denied for table private_docs"
     },
     "headers": {

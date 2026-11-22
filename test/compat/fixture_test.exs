@@ -3,8 +3,9 @@ defmodule PgRest.Compat.FixtureTest do
 
   alias PgRest.Compat.{Repo, Resources}
 
-  # Tables PostgREST's fixtures leave empty; their scenarios insert rows.
-  @empty_tables ~w(compound_pk loc_test موارد)
+  # Tables PostgREST's fixtures leave empty; their scenarios insert rows (`geo_empty` is the
+  # empty-table case of the geo+json scenarios).
+  @empty_tables ~w(compound_pk loc_test موارد geo_empty)
 
   defp source(mod), do: mod.__schema__(:source)
 
@@ -76,7 +77,16 @@ defmodule PgRest.Compat.FixtureTest do
         for {_name, table, column, ref_table} <- single_column_fks(),
             do: {table, column, ref_table}
 
-      assert for(pair <- belongs_to_pairs(), pair not in fks, do: pair) == []
+      # A view has no constraint of its own; its association mirrors its source table's FK.
+      %{rows: view_rows} = Repo.query!("SELECT viewname FROM pg_views WHERE schemaname = 'test'")
+      views = List.flatten(view_rows)
+
+      assert for(
+               {table, _column, _ref_table} = pair <- belongs_to_pairs(),
+               pair not in fks,
+               table not in views,
+               do: pair
+             ) == []
     end
 
     test "every FK constraint, composite included, is a relationship in the graph" do

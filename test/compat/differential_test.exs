@@ -46,6 +46,7 @@ for stateful? <- [false, true] do
         assert :ok =
                  Compare.diff(postgrest, pgrest,
                    sort: @scenario.sort,
+                   ignore_error_hint: @scenario.ignore_error_hint,
                    compare: @scenario.compare,
                    headers: @scenario.response_headers
                  )

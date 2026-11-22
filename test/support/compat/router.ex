@@ -13,7 +13,8 @@ defmodule PgRest.Compat.Router do
     repo: PgRest.Compat.Repo,
     tx_end: :commit_allow_override,
     aggregates: true,
-    plan_enabled: true
+    plan_enabled: true,
+    extra_search_path: ["public", "extensions"]
   ]
 
   @impl Plug

@@ -83,6 +83,25 @@ defmodule PgRest.PlugReadTest do
       assert %{"id" => 1, "project_loaded" => true} = first
     end
 
+    test "HEAD runs no after_load/2 and answers the count with no body" do
+      context_builder = fn _conn, _opts -> %{tenant: "t1"} end
+      path = "/clients?select=id,projects(id)&order=id&limit=2"
+
+      get = call(path, [context_builder: context_builder], [{"prefer", "count=exact"}])
+
+      head =
+        call(path, [context_builder: context_builder], [{"prefer", "count=exact"}], "HEAD")
+
+      assert {get.status, head.status} == {200, 200}
+      assert head.resp_body == ""
+
+      assert Plug.Conn.get_resp_header(head, "content-range") ==
+               Plug.Conn.get_resp_header(get, "content-range")
+
+      assert Plug.Conn.get_resp_header(head, "content-type") ==
+               Plug.Conn.get_resp_header(get, "content-type")
+    end
+
     test "the query event carries the SQL and never parameter values" do
       TelemetryProbe.attach([:pgrest, :query, :stop])
 

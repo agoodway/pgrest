@@ -300,7 +300,8 @@ defmodule PgRest.Executor do
 
   @doc false
   # The executor config of a request: statement cache, timeout, and the `search_path` of the
-  # resource schemas the plan touches, then `public`, like PostgREST.
+  # resource schemas the plan touches, then `opts.extra_search_path` (default `["public"]`), like
+  # PostgREST's `db-extra-search-path`.
   # An RPC's read-only call (`PgRest.Plan.Call` `read_only?`) runs in a read-only transaction.
   # A valid `Prefer: timezone` (`PgRest.Request.Prefer.validate/2`) is the transaction's `timezone`.
   # `opts.transaction` (`PgRest.Auth.transaction/3`, set by `PgRest.Plug`) adds the request's
@@ -314,7 +315,7 @@ defmodule PgRest.Executor do
       timezone: prefer.timezone,
       statement_cache: opts.statement_cache,
       statement_timeout: opts.statement_timeout,
-      search_path: plan_search_path(plan),
+      search_path: plan_search_path(plan, opts.extra_search_path),
       read_only?: read_only?(plan) or Map.get(transaction, :read_only?, false),
       authenticated?: Map.get(transaction, :authenticated?, false),
       role_settings: Map.get(transaction, :role_settings, []),
@@ -331,14 +332,14 @@ defmodule PgRest.Executor do
   # `[schema] ++ db-extra-search-path`. A resource result also lists the resource's schemas:
   # unlike PostgREST, PgRest leaves unprefixed tables (and the scope's own SQL) unqualified,
   # so they resolve through `search_path`. The function body sees those schemas too.
-  defp plan_search_path(plan) do
+  defp plan_search_path(plan, extra_search_path) do
     function = for {:call, %Plan.Call{function: function}} <- [plan.source], do: function.schema
 
     nodes =
       for {resource, query} <- Plan.Read.sources(plan),
           do: ScopedSource.effective_schema(resource, query)
 
-    Enum.uniq(function ++ nodes ++ ["public"])
+    Enum.uniq(function ++ nodes ++ extra_search_path)
   end
 
   # One repo call: telemetry span, repo options, translation of database exceptions.

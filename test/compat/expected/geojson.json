@@ -1,0 +1,3179 @@
+{
+  "geojson/alias": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              -97.74,
+              30.27
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "key": 1
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              -98.49,
+              29.42
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "key": 2
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "type": null
+          },
+          "properties": {
+            "key": 3
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_places?order=id&select=key%3Aid%2Cwhere%3Alocation",
+      "content-range": "0-2/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/both-geometries": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              [
+                [
+                  -98,
+                  30
+                ],
+                [
+                  -97,
+                  30
+                ],
+                [
+                  -97,
+                  31
+                ],
+                [
+                  -98,
+                  31
+                ],
+                [
+                  -98,
+                  30
+                ]
+              ]
+            ],
+            "type": "Polygon"
+          },
+          "properties": {
+            "id": 1,
+            "location": {
+              "coordinates": [
+                -97.74,
+                30.27
+              ],
+              "crs": {
+                "properties": {
+                  "name": "EPSG:4326"
+                },
+                "type": "name"
+              },
+              "type": "Point"
+            }
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              [
+                [
+                  -99,
+                  29
+                ],
+                [
+                  -98,
+                  29
+                ],
+                [
+                  -98,
+                  30
+                ],
+                [
+                  -99,
+                  30
+                ],
+                [
+                  -99,
+                  29
+                ]
+              ]
+            ],
+            "type": "Polygon"
+          },
+          "properties": {
+            "id": 2,
+            "location": {
+              "coordinates": [
+                -98.49,
+                29.42
+              ],
+              "crs": {
+                "properties": {
+                  "name": "EPSG:4326"
+                },
+                "type": "name"
+              },
+              "type": "Point"
+            }
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "type": null
+          },
+          "properties": {
+            "id": 3,
+            "location": null
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_places?order=id&select=id%2Carea%2Clocation",
+      "content-range": "0-2/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/cast-away": {
+    "body": {
+      "code": "22023",
+      "details": null,
+      "hint": null,
+      "message": "geometry column is missing"
+    },
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 400
+  },
+  "geojson/count-exact": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              -97.74,
+              30.27
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "area": {
+              "coordinates": [
+                [
+                  [
+                    -98,
+                    30
+                  ],
+                  [
+                    -97,
+                    30
+                  ],
+                  [
+                    -97,
+                    31
+                  ],
+                  [
+                    -98,
+                    31
+                  ],
+                  [
+                    -98,
+                    30
+                  ]
+                ]
+              ],
+              "crs": {
+                "properties": {
+                  "name": "EPSG:4326"
+                },
+                "type": "name"
+              },
+              "type": "Polygon"
+            },
+            "center": "0101000020E610000000000000006058C00000000000803E40",
+            "id": 1,
+            "name": "north"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_places?limit=1&order=id",
+      "content-range": "0-0/3",
+      "content-type": "application/geo+json; charset=utf-8",
+      "preference-applied": "count=exact"
+    },
+    "status": 206
+  },
+  "geojson/curve": {
+    "body": {
+      "code": "XX000",
+      "details": null,
+      "hint": null,
+      "message": "lwgeom_to_geojson: 'CircularString' geometry type not supported"
+    },
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 500
+  },
+  "geojson/delete-representation": {
+    "body": {
+      "code": "23503",
+      "details": "Key (id)=(2) is still referenced from table \"geo_place_points\".",
+      "hint": null,
+      "message": "update or delete on table \"geo_places\" violates foreign key constraint \"geo_place_points_place_id_fkey\" on table \"geo_place_points\""
+    },
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 409
+  },
+  "geojson/domain": {
+    "body": {
+      "code": "22023",
+      "details": null,
+      "hint": null,
+      "message": "geometry column is missing"
+    },
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 400
+  },
+  "geojson/embed-to-many": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              -97.74,
+              30.27
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "area": {
+              "coordinates": [
+                [
+                  [
+                    -98,
+                    30
+                  ],
+                  [
+                    -97,
+                    30
+                  ],
+                  [
+                    -97,
+                    31
+                  ],
+                  [
+                    -98,
+                    31
+                  ],
+                  [
+                    -98,
+                    30
+                  ]
+                ]
+              ],
+              "crs": {
+                "properties": {
+                  "name": "EPSG:4326"
+                },
+                "type": "name"
+              },
+              "type": "Polygon"
+            },
+            "center": "0101000020E610000000000000006058C00000000000803E40",
+            "geo_place_points": [
+              {
+                "id": 1,
+                "label": "gate",
+                "outline": {
+                  "coordinates": [
+                    [
+                      [
+                        -97.8,
+                        30.1
+                      ],
+                      [
+                        -97.6,
+                        30.1
+                      ],
+                      [
+                        -97.6,
+                        30.3
+                      ],
+                      [
+                        -97.8,
+                        30.3
+                      ],
+                      [
+                        -97.8,
+                        30.1
+                      ]
+                    ]
+                  ],
+                  "crs": {
+                    "properties": {
+                      "name": "EPSG:4326"
+                    },
+                    "type": "name"
+                  },
+                  "type": "Polygon"
+                },
+                "place_id": 1,
+                "position": "0101000020E6100000CDCCCCCCCC6C58C03333333333333E40"
+              },
+              {
+                "id": 2,
+                "label": "arch",
+                "outline": null,
+                "place_id": 1,
+                "position": "0101000020E610000066666666666658C0CDCCCCCCCC4C3E40"
+              }
+            ],
+            "id": 1,
+            "name": "north"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_places?id=eq.1&select=%2A%2Cgeo_place_points%28%2A%29",
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/embed-to-one": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              -97.7,
+              30.2
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "geo_places": {
+              "location": {
+                "coordinates": [
+                  -97.74,
+                  30.27
+                ],
+                "crs": {
+                  "properties": {
+                    "name": "EPSG:4326"
+                  },
+                  "type": "name"
+                },
+                "type": "Point"
+              },
+              "name": "north"
+            },
+            "id": 1
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              -97.6,
+              30.3
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "geo_places": {
+              "location": {
+                "coordinates": [
+                  -97.74,
+                  30.27
+                ],
+                "crs": {
+                  "properties": {
+                    "name": "EPSG:4326"
+                  },
+                  "type": "name"
+                },
+                "type": "Point"
+              },
+              "name": "north"
+            },
+            "id": 2
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              -98.4,
+              29.4
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "geo_places": {
+              "location": {
+                "coordinates": [
+                  -98.49,
+                  29.42
+                ],
+                "crs": {
+                  "properties": {
+                    "name": "EPSG:4326"
+                  },
+                  "type": "name"
+                },
+                "type": "Point"
+              },
+              "name": "south"
+            },
+            "id": 3
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_place_points?order=id&select=id%2Cposition%2Cgeo_places%28name%2Clocation%29",
+      "content-range": "0-2/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/empty-result": {
+    "body": {
+      "features": [],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_places?id=gt.100",
+      "content-range": "*/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/empty-table": {
+    "body": {
+      "features": [],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_empty",
+      "content-range": "*/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/geography": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              -97.7,
+              30.2
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 1
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              -97.6,
+              30.3
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 2
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              -98.4,
+              29.4
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 3
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_place_points?order=id&select=id%2Cposition",
+      "content-range": "0-2/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/geography-first": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              -97.7,
+              30.2
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 1,
+            "outline": {
+              "coordinates": [
+                [
+                  [
+                    -97.8,
+                    30.1
+                  ],
+                  [
+                    -97.6,
+                    30.1
+                  ],
+                  [
+                    -97.6,
+                    30.3
+                  ],
+                  [
+                    -97.8,
+                    30.3
+                  ],
+                  [
+                    -97.8,
+                    30.1
+                  ]
+                ]
+              ],
+              "crs": {
+                "properties": {
+                  "name": "EPSG:4326"
+                },
+                "type": "name"
+              },
+              "type": "Polygon"
+            }
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              -97.6,
+              30.3
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 2,
+            "outline": null
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              -98.4,
+              29.4
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 3,
+            "outline": {
+              "coordinates": [
+                [
+                  [
+                    -98.5,
+                    29.3
+                  ],
+                  [
+                    -98.3,
+                    29.3
+                  ],
+                  [
+                    -98.3,
+                    29.5
+                  ],
+                  [
+                    -98.5,
+                    29.5
+                  ],
+                  [
+                    -98.5,
+                    29.3
+                  ]
+                ]
+              ],
+              "crs": {
+                "properties": {
+                  "name": "EPSG:4326"
+                },
+                "type": "name"
+              },
+              "type": "Polygon"
+            }
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_place_points?order=id&select=id%2Cposition%2Coutline",
+      "content-range": "0-2/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/head": {
+    "body": null,
+    "headers": {
+      "content-location": "/geo_places?order=id",
+      "content-range": "0-2/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/head-curve": {
+    "body": null,
+    "headers": {
+      "content-location": "/geo_curves",
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/head-no-spatial-column": {
+    "body": null,
+    "headers": {
+      "content-location": "/projects?select=id",
+      "content-range": "0-4/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/head-rpc-scalar": {
+    "body": null,
+    "headers": {
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/insert-minimal": {
+    "body": null,
+    "headers": {
+      "content-range": "*/*",
+      "preference-applied": "return=minimal, tx=rollback"
+    },
+    "status": 201
+  },
+  "geojson/insert-representation": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              1,
+              2
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "area": null,
+            "center": null,
+            "id": 10,
+            "name": "new"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-range": "*/*",
+      "content-type": "application/geo+json; charset=utf-8",
+      "preference-applied": "return=representation, tx=rollback"
+    },
+    "status": 201
+  },
+  "geojson/mixed-srid": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              [
+                [
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  0
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            "type": "Polygon"
+          },
+          "properties": {
+            "id": 1
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              [
+                [
+                  0,
+                  0
+                ],
+                [
+                  100,
+                  0
+                ],
+                [
+                  100,
+                  100
+                ],
+                [
+                  0,
+                  100
+                ],
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            "crs": {
+              "properties": {
+                "name": "EPSG:3857"
+              },
+              "type": "name"
+            },
+            "type": "Polygon"
+          },
+          "properties": {
+            "id": 2
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "type": null
+          },
+          "properties": {
+            "id": 3
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_parcels?order=id&select=id%2Cfootprint",
+      "content-range": "0-2/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/no-spatial-column": {
+    "body": {
+      "code": "22023",
+      "details": null,
+      "hint": null,
+      "message": "geometry column is missing"
+    },
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 400
+  },
+  "geojson/null-geometry": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "type": null
+          },
+          "properties": {
+            "area": null,
+            "center": null,
+            "id": 3,
+            "name": "nowhere"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_places?id=eq.3",
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/patch-representation": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              -98.49,
+              29.42
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "area": {
+              "coordinates": [
+                [
+                  [
+                    -99,
+                    29
+                  ],
+                  [
+                    -98,
+                    29
+                  ],
+                  [
+                    -98,
+                    30
+                  ],
+                  [
+                    -99,
+                    30
+                  ],
+                  [
+                    -99,
+                    29
+                  ]
+                ]
+              ],
+              "crs": {
+                "properties": {
+                  "name": "EPSG:4326"
+                },
+                "type": "name"
+              },
+              "type": "Polygon"
+            },
+            "center": "0101000020E61000000000000000A058C00000000000803D40",
+            "id": 2,
+            "name": "renamed"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8",
+      "preference-applied": "return=representation, tx=rollback"
+    },
+    "status": 200
+  },
+  "geojson/plan": {
+    "body": [
+      {
+        "Plan": {
+          "Async Capable": false,
+          "Node Type": "Aggregate",
+          "Parallel Aware": false,
+          "Partial Mode": "Simple",
+          "Plan Rows": 1,
+          "Plan Width": 144,
+          "Plans": [
+            {
+              "Alias": "geo_places",
+              "Async Capable": false,
+              "Node Type": "Seq Scan",
+              "Parallel Aware": false,
+              "Parent Relationship": "Outer",
+              "Plan Rows": 510,
+              "Plan Width": 132,
+              "Relation Name": "geo_places",
+              "Startup Cost": 0.0,
+              "Total Cost": 15.1
+            }
+          ],
+          "Startup Cost": 657.7,
+          "Strategy": "Plain",
+          "Total Cost": 657.73
+        }
+      }
+    ],
+    "headers": {
+      "content-type": "application/vnd.pgrst.plan+json; for=\"application/geo+json\"; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/plan-nonspatial": {
+    "body": [
+      {
+        "Plan": {
+          "Async Capable": false,
+          "Node Type": "Aggregate",
+          "Parallel Aware": false,
+          "Partial Mode": "Simple",
+          "Plan Rows": 1,
+          "Plan Width": 144,
+          "Plans": [
+            {
+              "Alias": "projects",
+              "Async Capable": false,
+              "Node Type": "Seq Scan",
+              "Parallel Aware": false,
+              "Parent Relationship": "Outer",
+              "Plan Rows": 1200,
+              "Plan Width": 40,
+              "Relation Name": "projects",
+              "Startup Cost": 0.0,
+              "Total Cost": 22.0
+            }
+          ],
+          "Startup Cost": 1534.0,
+          "Strategy": "Plain",
+          "Total Cost": 1534.03
+        }
+      }
+    ],
+    "headers": {
+      "content-type": "application/vnd.pgrst.plan+json; for=\"application/geo+json\"; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/profile": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              -97.74,
+              30.27
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "area": {
+              "coordinates": [
+                [
+                  [
+                    -98,
+                    30
+                  ],
+                  [
+                    -97,
+                    30
+                  ],
+                  [
+                    -97,
+                    31
+                  ],
+                  [
+                    -98,
+                    31
+                  ],
+                  [
+                    -98,
+                    30
+                  ]
+                ]
+              ],
+              "crs": {
+                "properties": {
+                  "name": "EPSG:4326"
+                },
+                "type": "name"
+              },
+              "type": "Polygon"
+            },
+            "center": "0101000020E610000000000000006058C00000000000803E40",
+            "id": 1,
+            "name": "north"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              -98.49,
+              29.42
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "area": {
+              "coordinates": [
+                [
+                  [
+                    -99,
+                    29
+                  ],
+                  [
+                    -98,
+                    29
+                  ],
+                  [
+                    -98,
+                    30
+                  ],
+                  [
+                    -99,
+                    30
+                  ],
+                  [
+                    -99,
+                    29
+                  ]
+                ]
+              ],
+              "crs": {
+                "properties": {
+                  "name": "EPSG:4326"
+                },
+                "type": "name"
+              },
+              "type": "Polygon"
+            },
+            "center": "0101000020E61000000000000000A058C00000000000803D40",
+            "id": 2,
+            "name": "south"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "type": null
+          },
+          "properties": {
+            "area": null,
+            "center": null,
+            "id": 3,
+            "name": "nowhere"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_places?order=id",
+      "content-profile": "test",
+      "content-range": "0-2/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/put-representation": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              3,
+              4
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "area": {
+              "coordinates": [
+                [
+                  [
+                    -99,
+                    29
+                  ],
+                  [
+                    -98,
+                    29
+                  ],
+                  [
+                    -98,
+                    30
+                  ],
+                  [
+                    -99,
+                    30
+                  ],
+                  [
+                    -99,
+                    29
+                  ]
+                ]
+              ],
+              "crs": {
+                "properties": {
+                  "name": "EPSG:4326"
+                },
+                "type": "name"
+              },
+              "type": "Polygon"
+            },
+            "center": "0101000020E61000000000000000A058C00000000000803D40",
+            "id": 2,
+            "name": "south"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-type": "application/geo+json; charset=utf-8",
+      "preference-applied": "return=representation, tx=rollback"
+    },
+    "status": 200
+  },
+  "geojson/q-prefers-geo": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              -97.74,
+              30.27
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "area": {
+              "coordinates": [
+                [
+                  [
+                    -98,
+                    30
+                  ],
+                  [
+                    -97,
+                    30
+                  ],
+                  [
+                    -97,
+                    31
+                  ],
+                  [
+                    -98,
+                    31
+                  ],
+                  [
+                    -98,
+                    30
+                  ]
+                ]
+              ],
+              "crs": {
+                "properties": {
+                  "name": "EPSG:4326"
+                },
+                "type": "name"
+              },
+              "type": "Polygon"
+            },
+            "center": "0101000020E610000000000000006058C00000000000803E40",
+            "id": 1,
+            "name": "north"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              -98.49,
+              29.42
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "area": {
+              "coordinates": [
+                [
+                  [
+                    -99,
+                    29
+                  ],
+                  [
+                    -98,
+                    29
+                  ],
+                  [
+                    -98,
+                    30
+                  ],
+                  [
+                    -99,
+                    30
+                  ],
+                  [
+                    -99,
+                    29
+                  ]
+                ]
+              ],
+              "crs": {
+                "properties": {
+                  "name": "EPSG:4326"
+                },
+                "type": "name"
+              },
+              "type": "Polygon"
+            },
+            "center": "0101000020E61000000000000000A058C00000000000803D40",
+            "id": 2,
+            "name": "south"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "type": null
+          },
+          "properties": {
+            "area": null,
+            "center": null,
+            "id": 3,
+            "name": "nowhere"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_places?order=id",
+      "content-range": "0-2/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/q-prefers-json": {
+    "body": [
+      {
+        "area": {
+          "coordinates": [
+            [
+              [
+                -98,
+                30
+              ],
+              [
+                -97,
+                30
+              ],
+              [
+                -97,
+                31
+              ],
+              [
+                -98,
+                31
+              ],
+              [
+                -98,
+                30
+              ]
+            ]
+          ],
+          "crs": {
+            "properties": {
+              "name": "EPSG:4326"
+            },
+            "type": "name"
+          },
+          "type": "Polygon"
+        },
+        "center": "0101000020E610000000000000006058C00000000000803E40",
+        "id": 1,
+        "location": {
+          "coordinates": [
+            -97.74,
+            30.27
+          ],
+          "crs": {
+            "properties": {
+              "name": "EPSG:4326"
+            },
+            "type": "name"
+          },
+          "type": "Point"
+        },
+        "name": "north"
+      },
+      {
+        "area": {
+          "coordinates": [
+            [
+              [
+                -99,
+                29
+              ],
+              [
+                -98,
+                29
+              ],
+              [
+                -98,
+                30
+              ],
+              [
+                -99,
+                30
+              ],
+              [
+                -99,
+                29
+              ]
+            ]
+          ],
+          "crs": {
+            "properties": {
+              "name": "EPSG:4326"
+            },
+            "type": "name"
+          },
+          "type": "Polygon"
+        },
+        "center": "0101000020E61000000000000000A058C00000000000803D40",
+        "id": 2,
+        "location": {
+          "coordinates": [
+            -98.49,
+            29.42
+          ],
+          "crs": {
+            "properties": {
+              "name": "EPSG:4326"
+            },
+            "type": "name"
+          },
+          "type": "Point"
+        },
+        "name": "south"
+      },
+      {
+        "area": null,
+        "center": null,
+        "id": 3,
+        "location": null,
+        "name": "nowhere"
+      }
+    ],
+    "headers": {
+      "content-location": "/geo_places?order=id",
+      "content-range": "0-2/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/range": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              -97.74,
+              30.27
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "area": {
+              "coordinates": [
+                [
+                  [
+                    -98,
+                    30
+                  ],
+                  [
+                    -97,
+                    30
+                  ],
+                  [
+                    -97,
+                    31
+                  ],
+                  [
+                    -98,
+                    31
+                  ],
+                  [
+                    -98,
+                    30
+                  ]
+                ]
+              ],
+              "crs": {
+                "properties": {
+                  "name": "EPSG:4326"
+                },
+                "type": "name"
+              },
+              "type": "Polygon"
+            },
+            "center": "0101000020E610000000000000006058C00000000000803E40",
+            "id": 1,
+            "name": "north"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_places?order=id",
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/rpc-scalar": {
+    "body": {
+      "code": "22023",
+      "details": null,
+      "hint": null,
+      "message": "geometry column is missing"
+    },
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 400
+  },
+  "geojson/rpc-setof": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              -97.74,
+              30.27
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "area": {
+              "coordinates": [
+                [
+                  [
+                    -98,
+                    30
+                  ],
+                  [
+                    -97,
+                    30
+                  ],
+                  [
+                    -97,
+                    31
+                  ],
+                  [
+                    -98,
+                    31
+                  ],
+                  [
+                    -98,
+                    30
+                  ]
+                ]
+              ],
+              "crs": {
+                "properties": {
+                  "name": "EPSG:4326"
+                },
+                "type": "name"
+              },
+              "type": "Polygon"
+            },
+            "center": "0101000020E610000000000000006058C00000000000803E40",
+            "id": 1,
+            "name": "north"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/rpc-setof-post": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              -97.74,
+              30.27
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "area": {
+              "coordinates": [
+                [
+                  [
+                    -98,
+                    30
+                  ],
+                  [
+                    -97,
+                    30
+                  ],
+                  [
+                    -97,
+                    31
+                  ],
+                  [
+                    -98,
+                    31
+                  ],
+                  [
+                    -98,
+                    30
+                  ]
+                ]
+              ],
+              "crs": {
+                "properties": {
+                  "name": "EPSG:4326"
+                },
+                "type": "name"
+              },
+              "type": "Polygon"
+            },
+            "center": "0101000020E610000000000000006058C00000000000803E40",
+            "id": 1,
+            "name": "north"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8",
+      "preference-applied": "tx=rollback"
+    },
+    "status": 200
+  },
+  "geojson/rpc-spatial-scalar": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              -97.74,
+              30.27
+            ],
+            "type": "Point"
+          },
+          "properties": {},
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/second-geometry": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              [
+                [
+                  -98,
+                  30
+                ],
+                [
+                  -97,
+                  30
+                ],
+                [
+                  -97,
+                  31
+                ],
+                [
+                  -98,
+                  31
+                ],
+                [
+                  -98,
+                  30
+                ]
+              ]
+            ],
+            "type": "Polygon"
+          },
+          "properties": {
+            "id": 1
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              [
+                [
+                  -99,
+                  29
+                ],
+                [
+                  -98,
+                  29
+                ],
+                [
+                  -98,
+                  30
+                ],
+                [
+                  -99,
+                  30
+                ],
+                [
+                  -99,
+                  29
+                ]
+              ]
+            ],
+            "type": "Polygon"
+          },
+          "properties": {
+            "id": 2
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "type": null
+          },
+          "properties": {
+            "id": 3
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_places?order=id&select=id%2Carea",
+      "content-range": "0-2/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/select-geometry": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              -97.74,
+              30.27
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 1
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_places?id=eq.1&select=id%2Clocation",
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/shape-1": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              [
+                [
+                  [
+                    0,
+                    0
+                  ],
+                  [
+                    1,
+                    0
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    0
+                  ]
+                ]
+              ],
+              [
+                [
+                  [
+                    2,
+                    2
+                  ],
+                  [
+                    3,
+                    2
+                  ],
+                  [
+                    3,
+                    3
+                  ],
+                  [
+                    2,
+                    2
+                  ]
+                ]
+              ]
+            ],
+            "type": "MultiPolygon"
+          },
+          "properties": {
+            "id": 1,
+            "label": "multipolygon"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_shapes?id=eq.1",
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/shape-10": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              [
+                0,
+                0
+              ],
+              [
+                1,
+                1
+              ]
+            ],
+            "type": "MultiPoint"
+          },
+          "properties": {
+            "id": 10,
+            "label": "multipoint"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_shapes?id=eq.10",
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/shape-11": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              5,
+              5
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 11,
+            "label": "srid-0"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_shapes?id=eq.11",
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/shape-12": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              100,
+              200
+            ],
+            "crs": {
+              "properties": {
+                "name": "EPSG:3857"
+              },
+              "type": "name"
+            },
+            "type": "Point"
+          },
+          "properties": {
+            "id": 12,
+            "label": "srid-3857"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_shapes?id=eq.12",
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/shape-13": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "type": null
+          },
+          "properties": {
+            "id": 13,
+            "label": "null"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_shapes?id=eq.13",
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/shape-14": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              [
+                [
+                  0,
+                  0
+                ],
+                [
+                  10,
+                  0
+                ],
+                [
+                  10,
+                  10
+                ],
+                [
+                  0,
+                  10
+                ],
+                [
+                  0,
+                  0
+                ]
+              ],
+              [
+                [
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  4
+                ],
+                [
+                  4,
+                  4
+                ],
+                [
+                  4,
+                  2
+                ],
+                [
+                  2,
+                  2
+                ]
+              ]
+            ],
+            "type": "Polygon"
+          },
+          "properties": {
+            "id": 14,
+            "label": "hole"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_shapes?id=eq.14",
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/shape-15": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              [
+                [
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  1
+                ]
+              ],
+              [
+                [
+                  2,
+                  2
+                ],
+                [
+                  3,
+                  3
+                ]
+              ]
+            ],
+            "type": "MultiLineString"
+          },
+          "properties": {
+            "id": 15,
+            "label": "multiline"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_shapes?id=eq.15",
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/shape-2": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "geometries": [
+              {
+                "coordinates": [
+                  1,
+                  1
+                ],
+                "type": "Point"
+              },
+              {
+                "coordinates": [
+                  [
+                    0,
+                    0
+                  ],
+                  [
+                    1,
+                    1
+                  ]
+                ],
+                "type": "LineString"
+              }
+            ],
+            "type": "GeometryCollection"
+          },
+          "properties": {
+            "id": 2,
+            "label": "collection"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_shapes?id=eq.2",
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/shape-3": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              1,
+              2,
+              3
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 3,
+            "label": "point-z"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_shapes?id=eq.3",
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/shape-4": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              1,
+              2
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 4,
+            "label": "point-m"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_shapes?id=eq.4",
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/shape-5": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              1,
+              2,
+              3
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 5,
+            "label": "point-zm"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_shapes?id=eq.5",
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/shape-6": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              1.0e15,
+              -1.0e15
+            ],
+            "crs": {
+              "properties": {
+                "name": "EPSG:3857"
+              },
+              "type": "name"
+            },
+            "type": "Point"
+          },
+          "properties": {
+            "id": 6,
+            "label": "big"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_shapes?id=eq.6",
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/shape-7": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              [
+                [
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            "type": "Polygon"
+          },
+          "properties": {
+            "id": 7,
+            "label": "invalid-bowtie"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_shapes?id=eq.7",
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/shape-8": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 8,
+            "label": "empty"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_shapes?id=eq.8",
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/shape-9": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              [
+                0,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                2,
+                0
+              ]
+            ],
+            "type": "LineString"
+          },
+          "properties": {
+            "id": 9,
+            "label": "line"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_shapes?id=eq.9",
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/shapes": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              [
+                [
+                  [
+                    0,
+                    0
+                  ],
+                  [
+                    1,
+                    0
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    0
+                  ]
+                ]
+              ],
+              [
+                [
+                  [
+                    2,
+                    2
+                  ],
+                  [
+                    3,
+                    2
+                  ],
+                  [
+                    3,
+                    3
+                  ],
+                  [
+                    2,
+                    2
+                  ]
+                ]
+              ]
+            ],
+            "type": "MultiPolygon"
+          },
+          "properties": {
+            "id": 1,
+            "label": "multipolygon"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "geometries": [
+              {
+                "coordinates": [
+                  1,
+                  1
+                ],
+                "type": "Point"
+              },
+              {
+                "coordinates": [
+                  [
+                    0,
+                    0
+                  ],
+                  [
+                    1,
+                    1
+                  ]
+                ],
+                "type": "LineString"
+              }
+            ],
+            "type": "GeometryCollection"
+          },
+          "properties": {
+            "id": 2,
+            "label": "collection"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              1,
+              2,
+              3
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 3,
+            "label": "point-z"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              1,
+              2
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 4,
+            "label": "point-m"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              1,
+              2,
+              3
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 5,
+            "label": "point-zm"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              1.0e15,
+              -1.0e15
+            ],
+            "crs": {
+              "properties": {
+                "name": "EPSG:3857"
+              },
+              "type": "name"
+            },
+            "type": "Point"
+          },
+          "properties": {
+            "id": 6,
+            "label": "big"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              [
+                [
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            "type": "Polygon"
+          },
+          "properties": {
+            "id": 7,
+            "label": "invalid-bowtie"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 8,
+            "label": "empty"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              [
+                0,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                2,
+                0
+              ]
+            ],
+            "type": "LineString"
+          },
+          "properties": {
+            "id": 9,
+            "label": "line"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              [
+                0,
+                0
+              ],
+              [
+                1,
+                1
+              ]
+            ],
+            "type": "MultiPoint"
+          },
+          "properties": {
+            "id": 10,
+            "label": "multipoint"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              5,
+              5
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 11,
+            "label": "srid-0"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              100,
+              200
+            ],
+            "crs": {
+              "properties": {
+                "name": "EPSG:3857"
+              },
+              "type": "name"
+            },
+            "type": "Point"
+          },
+          "properties": {
+            "id": 12,
+            "label": "srid-3857"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "type": null
+          },
+          "properties": {
+            "id": 13,
+            "label": "null"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              [
+                [
+                  0,
+                  0
+                ],
+                [
+                  10,
+                  0
+                ],
+                [
+                  10,
+                  10
+                ],
+                [
+                  0,
+                  10
+                ],
+                [
+                  0,
+                  0
+                ]
+              ],
+              [
+                [
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  4
+                ],
+                [
+                  4,
+                  4
+                ],
+                [
+                  4,
+                  2
+                ],
+                [
+                  2,
+                  2
+                ]
+              ]
+            ],
+            "type": "Polygon"
+          },
+          "properties": {
+            "id": 14,
+            "label": "hole"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              [
+                [
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  1
+                ]
+              ],
+              [
+                [
+                  2,
+                  2
+                ],
+                [
+                  3,
+                  3
+                ]
+              ]
+            ],
+            "type": "MultiLineString"
+          },
+          "properties": {
+            "id": 15,
+            "label": "multiline"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_shapes?order=id",
+      "content-range": "0-14/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/spread-to-many": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              -97.74,
+              30.27
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 1,
+            "label": [
+              "gate",
+              "arch"
+            ]
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              -98.49,
+              29.42
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 2,
+            "label": [
+              "well"
+            ]
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "type": null
+          },
+          "properties": {
+            "id": 3,
+            "label": []
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_places?order=id&select=id%2Clocation%2C...geo_place_points%28label%29",
+      "content-range": "0-2/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/spread-to-many-ordered": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              -97.74,
+              30.27
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 1,
+            "label": [
+              "arch",
+              "gate"
+            ]
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              -98.49,
+              29.42
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 2,
+            "label": [
+              "well"
+            ]
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "type": null
+          },
+          "properties": {
+            "id": 3,
+            "label": []
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_places?geo_place_points.order=label&order=id&select=id%2Clocation%2C...geo_place_points%28label%29",
+      "content-range": "0-2/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/spread-to-one": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              [
+                [
+                  -97.8,
+                  30.1
+                ],
+                [
+                  -97.6,
+                  30.1
+                ],
+                [
+                  -97.6,
+                  30.3
+                ],
+                [
+                  -97.8,
+                  30.3
+                ],
+                [
+                  -97.8,
+                  30.1
+                ]
+              ]
+            ],
+            "type": "Polygon"
+          },
+          "properties": {
+            "id": 1,
+            "name": "north"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "type": null
+          },
+          "properties": {
+            "id": 2,
+            "name": "north"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              [
+                [
+                  -98.5,
+                  29.3
+                ],
+                [
+                  -98.3,
+                  29.3
+                ],
+                [
+                  -98.3,
+                  29.5
+                ],
+                [
+                  -98.5,
+                  29.5
+                ],
+                [
+                  -98.5,
+                  29.3
+                ]
+              ]
+            ],
+            "type": "Polygon"
+          },
+          "properties": {
+            "id": 3,
+            "name": "south"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_place_points?order=id&select=id%2Coutline%2C...geo_places%28name%29",
+      "content-range": "0-2/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/stripped-ignored": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "type": null
+          },
+          "properties": {
+            "area": null,
+            "center": null,
+            "id": 3,
+            "name": "nowhere"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_places?id=eq.3",
+      "content-range": "0-0/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/supabase-anon": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              -97.74,
+              30.28
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 1,
+            "name": "tower",
+            "outline": {
+              "coordinates": [
+                [
+                  [
+                    -97.75,
+                    30.27
+                  ],
+                  [
+                    -97.73,
+                    30.27
+                  ],
+                  [
+                    -97.73,
+                    30.29
+                  ],
+                  [
+                    -97.75,
+                    30.29
+                  ],
+                  [
+                    -97.75,
+                    30.27
+                  ]
+                ]
+              ],
+              "crs": {
+                "properties": {
+                  "name": "EPSG:4326"
+                },
+                "type": "name"
+              },
+              "type": "Polygon"
+            }
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              -97.75,
+              30.26
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 2,
+            "name": "bridge",
+            "outline": null
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_landmarks?order=id",
+      "content-profile": "public",
+      "content-range": "0-1/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/supabase-view": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              -97.74,
+              30.28
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 1,
+            "name": "tower"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              -97.75,
+              30.26
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "id": 2,
+            "name": "bridge"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_landmarks_geojson?order=id",
+      "content-profile": "public",
+      "content-range": "0-1/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "geojson/table": {
+    "body": {
+      "features": [
+        {
+          "geometry": {
+            "coordinates": [
+              -97.74,
+              30.27
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "area": {
+              "coordinates": [
+                [
+                  [
+                    -98,
+                    30
+                  ],
+                  [
+                    -97,
+                    30
+                  ],
+                  [
+                    -97,
+                    31
+                  ],
+                  [
+                    -98,
+                    31
+                  ],
+                  [
+                    -98,
+                    30
+                  ]
+                ]
+              ],
+              "crs": {
+                "properties": {
+                  "name": "EPSG:4326"
+                },
+                "type": "name"
+              },
+              "type": "Polygon"
+            },
+            "center": "0101000020E610000000000000006058C00000000000803E40",
+            "id": 1,
+            "name": "north"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "coordinates": [
+              -98.49,
+              29.42
+            ],
+            "type": "Point"
+          },
+          "properties": {
+            "area": {
+              "coordinates": [
+                [
+                  [
+                    -99,
+                    29
+                  ],
+                  [
+                    -98,
+                    29
+                  ],
+                  [
+                    -98,
+                    30
+                  ],
+                  [
+                    -99,
+                    30
+                  ],
+                  [
+                    -99,
+                    29
+                  ]
+                ]
+              ],
+              "crs": {
+                "properties": {
+                  "name": "EPSG:4326"
+                },
+                "type": "name"
+              },
+              "type": "Polygon"
+            },
+            "center": "0101000020E61000000000000000A058C00000000000803D40",
+            "id": 2,
+            "name": "south"
+          },
+          "type": "Feature"
+        },
+        {
+          "geometry": {
+            "type": null
+          },
+          "properties": {
+            "area": null,
+            "center": null,
+            "id": 3,
+            "name": "nowhere"
+          },
+          "type": "Feature"
+        }
+      ],
+      "type": "FeatureCollection"
+    },
+    "headers": {
+      "content-location": "/geo_places?order=id",
+      "content-range": "0-2/*",
+      "content-type": "application/geo+json; charset=utf-8"
+    },
+    "status": 200
+  }
+}

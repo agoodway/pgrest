@@ -72,7 +72,7 @@
     "body": {
       "code": "42501",
       "details": null,
-      "hint": null,
+      "hint": "Grant the required privileges to the current role with: GRANT INSERT ON public.rls_notes TO anon;",
       "message": "permission denied for table rls_notes"
     },
     "headers": {
@@ -130,7 +130,7 @@
     "body": {
       "code": "42501",
       "details": null,
-      "hint": null,
+      "hint": "Grant the required privileges to the current role with: GRANT SELECT ON public.private_docs TO anon;",
       "message": "permission denied for table private_docs"
     },
     "headers": {
@@ -143,7 +143,7 @@
     "body": {
       "code": "42501",
       "details": null,
-      "hint": null,
+      "hint": "Grant the required privileges to the current role with: GRANT SELECT ON public.private_docs TO authenticated;",
       "message": "permission denied for table private_docs"
     },
     "headers": {

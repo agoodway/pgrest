@@ -26,7 +26,8 @@ defmodule PgRest.Request.Accept do
     "application/vnd.pgrst.object+json" => :object,
     "application/vnd.pgrst.array" => :array,
     "application/vnd.pgrst.array+json" => :array,
-    "text/csv" => :csv
+    "text/csv" => :csv,
+    "application/geo+json" => :geojson
   }
   @plan_formats %{
     "application/vnd.pgrst.plan" => :text,
@@ -34,8 +35,8 @@ defmodule PgRest.Request.Accept do
     "application/vnd.pgrst.plan+json" => :json
   }
   # Types PostgREST knows and this library does not serve: listed by their bare name.
-  @known_other ~w(text/plain text/xml application/octet-stream application/geo+json
-                  application/x-www-form-urlencoded application/openapi+json)
+  @known_other ~w(text/plain text/xml application/octet-stream application/x-www-form-urlencoded
+                  application/openapi+json)
   @plan_options [
     {"analyze", :analyze},
     {"verbose", :verbose},
@@ -99,6 +100,7 @@ defmodule PgRest.Request.Accept do
   # (spaces removed) of any other.
   defp raw(:json, _base, _main, _stripped?, _plan), do: "application/json"
   defp raw(:csv, _base, _main, _stripped?, _plan), do: "text/csv"
+  defp raw(:geojson, _base, _main, _stripped?, _plan), do: "application/geo+json"
   defp raw(:any, _base, _main, _stripped?, _plan), do: "*/*"
 
   defp raw(kind, _base, _main, stripped?, _plan) when kind in [:array, :object],

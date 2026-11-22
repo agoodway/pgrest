@@ -227,6 +227,14 @@ defmodule PgRest.RegistryJunctionTest do
     end
   end
 
+  test "a declared column that is not a field raises at start" do
+    assert_raise ArgumentError, ~r/not a column of/, fn ->
+      PgRest.Registry.start_link(
+        modules: [PgRest.GraphTest.BadSourceColumn, PgRest.GraphTest.ExplB]
+      )
+    end
+  end
+
   test "starts when the junction is registered" do
     start_supervised!({PgRest.Registry, modules: [ExplA, ExplB, ExplJ]})
 

@@ -16,6 +16,7 @@ defmodule PgRest.Options do
     aggregates: false,
     plan_enabled: false,
     rls: nil,
+    extra_search_path: ["public"],
     anonymous?: &PgRest.Auth.default_anonymous?/2
   ]
 

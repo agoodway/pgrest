@@ -360,6 +360,8 @@ defmodule PgRest.Responder do
     end
   end
 
+  defp after_load(nil, _plan, _conn), do: {:ok, nil}
+
   defp after_load(body, plan, conn) do
     if Plan.Read.after_load?(plan) do
       context = conn.private |> Map.get(:pgrest_context, %{})

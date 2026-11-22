@@ -29,7 +29,8 @@ defmodule PgRest.SQL.Read do
           extra: iodata(),
           inserted: iodata(),
           written: iodata(),
-          matched: iodata()
+          matched: iodata(),
+          head?: boolean()
         ]
 
   @doc """
@@ -50,22 +51,24 @@ defmodule PgRest.SQL.Read do
       embed filtering of the representation), returned as `pgrst_written`
     * `:matched` - with `:source`, the number of payload elements a `PUT` matched, returned as
       `pgrst_matched`
+    * `:head?` - a `HEAD` read: the body is `NULL`, so no formatter (`ST_AsGeoJSON` included)
+      runs, as PostgREST runs no aggregate for `HEAD`
   """
   @spec statement(Plan.Read.t(), map(), opts()) :: {String.t(), [term()]}
   def statement(%Plan.Read{} = plan, context, opts \\ []) do
     case Keyword.get(opts, :source) do
-      nil -> own_source(plan, context)
-      {sql, builder} -> mutation_source(plan, sql, builder, opts)
+      nil -> own_source(plan, context, Keyword.get(opts, :head?, false))
+      {_sql, _builder} = source -> mutation_source(plan, context, source, opts)
     end
   end
 
-  defp own_source(plan, context) do
+  defp own_source(plan, context, head?) do
     builder = Builder.new(repo: context.repo)
     {call_cte, builder} = call_cte(plan, builder)
     o = %{count?: false, cte?: false, call_cte?: true}
     {root, builder} = node(plan, nil, builder, o)
     {count_cte, total, builder} = count_parts(plan, builder, o)
-    {header, builder} = csv_header(plan, builder)
+    {header, builder} = if head?, do: {:first_row, builder}, else: csv_header(plan, builder)
 
     Builder.to_sql(builder, [
       "WITH ",
@@ -75,7 +78,7 @@ defmodule PgRest.SQL.Read do
       ")",
       count_cte,
       " SELECT ",
-      totals(total, plan, header),
+      totals(total, plan, header, context, head?),
       ", ",
       ResponseGucs.columns(),
       " FROM (SELECT * FROM pgrst_source) _postgrest_t"
@@ -90,7 +93,7 @@ defmodule PgRest.SQL.Read do
 
   defp call_cte(_plan, builder), do: {[], builder}
 
-  defp mutation_source(plan, source_sql, builder, opts) do
+  defp mutation_source(plan, context, {source_sql, builder}, opts) do
     {root, builder} = node(plan, nil, builder, %{count?: false, cte?: true})
     total = if plan.count == :exact, do: "pg_catalog.count(_postgrest_t.*)", else: "NULL"
     {header, builder} = static_header(plan, Embed.spread_columns(plan), builder)
@@ -101,7 +104,7 @@ defmodule PgRest.SQL.Read do
       "pgrst_source AS (",
       source_sql,
       ") SELECT ",
-      totals(total, plan, header),
+      totals(total, plan, header, context, false),
       ", ",
       Keyword.get(opts, :extra, "NULL"),
       " AS pgrst_keys, ",
@@ -118,14 +121,24 @@ defmodule PgRest.SQL.Read do
     ])
   end
 
-  defp totals(total, plan, header) do
+  defp totals(total, _plan, _header, _context, true),
+    do: [
+      total,
+      "::bigint AS total, pg_catalog.count(_postgrest_t.*) AS page_total, NULL::text AS body"
+    ]
+
+  defp totals(total, plan, header, context, false) do
     [
       total,
       "::bigint AS total, pg_catalog.count(_postgrest_t.*) AS page_total, ",
-      Format.body(plan.output.media, shape(plan), header),
+      Format.body(plan.output.media, shape(plan), header, format_opts(context)),
       " AS body"
     ]
   end
+
+  # The PostGIS schema of the `postgis` fact (`PgRest.Catalog.Facts`), for geo+json bodies.
+  defp format_opts(%{postgis: %{schema: schema}}), do: [postgis_schema: schema]
+  defp format_opts(_context), do: []
 
   # The CSV header of a read. A table's is the first row of `pgrst_source`, so empty when there is
   # no row. A call's is its body's columns, present even when the filters and the window leave
@@ -227,7 +240,8 @@ defmodule PgRest.SQL.Read do
     {order, builder} = node_order(plan, embed, builder, o, input_selects)
     {limit, builder} = limit_clause(plan, builder, o)
 
-    where = filters ++ join_conditions(embed)
+    {semijoins, builder} = Embed.semijoins(plan, builder, o)
+    where = filters ++ semijoins ++ join_conditions(embed)
 
     sql = [
       "SELECT ",

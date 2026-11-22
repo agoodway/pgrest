@@ -1,7 +1,7 @@
 defmodule PgRest.Compat.InfraTest do
   use ExUnit.Case, async: true
 
-  alias PgRest.Compat.{Fixture, Repo}
+  alias PgRest.Compat.{Fixture, Repo, SupabaseRepo}
 
   @root Path.expand("../..", __DIR__)
   @list_item ~r/^\s*-\s*/
@@ -17,6 +17,57 @@ defmodule PgRest.Compat.InfraTest do
 
     assert %{status: 200} =
              Req.get!(Fixture.postgrest_url(:limits) <> "/items?limit=1")
+  end
+
+  @postgis_sql """
+  SELECT n.nspname::text FROM pg_catalog.pg_extension e
+  JOIN pg_catalog.pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'postgis'
+  """
+
+  test "both fixture databases have PostGIS in the extensions schema" do
+    for repo <- [Repo, SupabaseRepo] do
+      assert %{rows: [["extensions"]]} = repo.query!(@postgis_sql)
+      assert %{rows: [[version]]} = repo.query!("SELECT extensions.postgis_full_version()")
+      assert version =~ "POSTGIS="
+    end
+  end
+
+  test "the server is PostgreSQL 17 and preloads pg_stat_statements" do
+    assert %{rows: [[num]]} = Repo.query!("SELECT current_setting('server_version_num')::int")
+    assert num >= 170_000 and num < 180_000
+    assert %{rows: [[libs]]} = Repo.query!("SHOW shared_preload_libraries")
+    assert libs =~ "pg_stat_statements"
+  end
+
+  test "the API roles may use the extensions schema" do
+    for role <- ~w(anon authenticated service_role) do
+      assert %{rows: [[true]]} =
+               SupabaseRepo.query!("SELECT has_schema_privilege($1, 'extensions', 'USAGE')", [
+                 role
+               ])
+    end
+  end
+
+  @tag :differential
+  test "every PostgREST serves a spatial table" do
+    assert %{status: 200} = Req.get!(Fixture.postgrest_url() <> "/geo_places?limit=1")
+    assert %{status: 200} = Req.get!(Fixture.postgrest_url(:limits) <> "/geo_places?limit=1")
+    assert %{status: 200} = Req.get!(Fixture.postgrest_url(:supabase) <> "/geo_landmarks?limit=1")
+  end
+
+  describe "supabase image" do
+    test "compose pins the Supabase image and every PostgREST searches public,extensions" do
+      compose = @root |> Path.join("docker-compose.yml") |> File.read!()
+      assert compose =~ ~r|image: supabase/postgres:17\.6\.1\.131@sha256:[0-9a-f]{64}|
+      refute compose =~ ~r{image: postgres:16}
+      assert length(Regex.scan(~r/PGRST_DB_EXTRA_SEARCH_PATH: public,extensions/, compose)) == 3
+    end
+
+    test "the CI test job starts the compose db instead of a postgres:16 service" do
+      ci = @root |> Path.join(".github/workflows/ci.yml") |> File.read!()
+      assert ci =~ "docker compose up -d --wait db"
+      refute ci =~ "image: postgres:16"
+    end
   end
 
   describe "hygiene" do

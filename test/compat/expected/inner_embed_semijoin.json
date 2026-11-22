@@ -1,0 +1,394 @@
+{
+  "inner_embed_semijoin/count-exact": {
+    "body": [
+      {
+        "id": 2
+      }
+    ],
+    "headers": {
+      "content-location": "/clients?order=id&projs.name=eq.IOS&select=id%2Cprojs%3Aprojects%21inner%28%29",
+      "content-range": "0-0/1",
+      "content-type": "application/json; charset=utf-8",
+      "preference-applied": "count=exact"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/count-exact-limit": {
+    "body": [
+      {
+        "id": 1
+      },
+      {
+        "id": 2
+      }
+    ],
+    "headers": {
+      "content-location": "/projects?limit=2&order=id&select=id%2Ct%3Atasks%21inner%28%29&t.name=like.Code%2A",
+      "content-range": "0-1/4",
+      "content-type": "application/json; charset=utf-8",
+      "preference-applied": "count=exact"
+    },
+    "status": 206
+  },
+  "inner_embed_semijoin/embed-is-null-column": {
+    "body": [],
+    "headers": {
+      "content-location": "/clients?order=id&p.client_id=is.null&select=id%2Cp%3Aprojects%21inner%28%29",
+      "content-range": "*/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/embed-is-null-filter": {
+    "body": [],
+    "headers": {
+      "content-location": "/clients?order=id&p=is.null&select=id%2Cp%3Aprojects%21inner%28%29",
+      "content-range": "*/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/embed-limit-one": {
+    "body": [
+      {
+        "id": 1
+      },
+      {
+        "id": 2
+      }
+    ],
+    "headers": {
+      "content-location": "/clients?order=id&p.limit=1&p.order=id&select=id%2Cp%3Aprojects%21inner%28%29",
+      "content-range": "0-1/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/embed-limit-zero": {
+    "body": [],
+    "headers": {
+      "content-location": "/clients?order=id&p.limit=0&select=id%2Cp%3Aprojects%21inner%28%29",
+      "content-range": "*/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/embed-not-null-column": {
+    "body": [
+      {
+        "id": 1
+      },
+      {
+        "id": 2
+      }
+    ],
+    "headers": {
+      "content-location": "/clients?order=id&p.client_id=not.is.null&select=id%2Cp%3Aprojects%21inner%28%29",
+      "content-range": "0-1/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/embed-offset": {
+    "body": [
+      {
+        "id": 1
+      },
+      {
+        "id": 2
+      }
+    ],
+    "headers": {
+      "content-location": "/clients?order=id&p.offset=1&p.order=id&select=id%2Cp%3Aprojects%21inner%28%29",
+      "content-range": "0-1/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/embed-offset-past-filtered-matches": {
+    "body": [],
+    "headers": {
+      "content-location": "/clients?order=id&p.name=eq.IOS&p.offset=1&select=id%2Cp%3Aprojects%21inner%28%29",
+      "content-range": "*/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/embed-offset-past-matches": {
+    "body": [],
+    "headers": {
+      "content-location": "/clients?order=id&p.offset=5&select=id%2Cp%3Aprojects%21inner%28%29",
+      "content-range": "*/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/embed-order-only": {
+    "body": [
+      {
+        "id": 2
+      }
+    ],
+    "headers": {
+      "content-location": "/clients?order=id&p.name=eq.IOS&p.order=name.desc&select=id%2Cp%3Aprojects%21inner%28%29",
+      "content-range": "0-0/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/head-count-exact": {
+    "body": null,
+    "headers": {
+      "content-location": "/clients?order=id&projs.name=eq.IOS&select=id%2Cprojs%3Aprojects%21inner%28%29",
+      "content-range": "0-0/1",
+      "content-type": "application/json; charset=utf-8",
+      "preference-applied": "count=exact"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/left-embed-unchanged": {
+    "body": [
+      {
+        "id": 1
+      },
+      {
+        "id": 2
+      }
+    ],
+    "headers": {
+      "content-location": "/clients?order=id&projects.name=eq.IOS&select=id%2Cprojects%28%29",
+      "content-range": "0-1/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/logic-tree": {
+    "body": [
+      {
+        "id": 1
+      },
+      {
+        "id": 2
+      }
+    ],
+    "headers": {
+      "content-location": "/clients?order=id&p.or=%28name.eq.IOS%2Cand%28name.eq.Windows%207%2Cid.eq.1%29%29&select=id%2Cp%3Aprojects%21inner%28%29",
+      "content-range": "0-1/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/logic-tree-not": {
+    "body": [
+      {
+        "id": 1
+      }
+    ],
+    "headers": {
+      "content-location": "/clients?order=id&p.not.or=%28name.eq.IOS%2Cname.eq.OSX%29&select=id%2Cp%3Aprojects%21inner%28%29",
+      "content-range": "0-0/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/m2m": {
+    "body": [
+      {
+        "id": 1
+      },
+      {
+        "id": 2
+      },
+      {
+        "id": 3
+      }
+    ],
+    "headers": {
+      "content-location": "/users?order=id&select=id%2Ct%3Atasks%21inner%28%29&t.name=like.Design%2A",
+      "content-range": "0-2/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/m2m-count-exact": {
+    "body": [
+      {
+        "id": 2
+      },
+      {
+        "id": 3
+      }
+    ],
+    "headers": {
+      "content-location": "/users?order=id&select=id%2Ct%3Atasks%21inner%28%29&t.id=eq.5",
+      "content-range": "0-1/2",
+      "content-type": "application/json; charset=utf-8",
+      "preference-applied": "count=exact"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/nested-embeds-only": {
+    "body": [
+      {
+        "id": 2
+      }
+    ],
+    "headers": {
+      "content-location": "/clients?order=id&p.t.name=eq.Code%20IOS&select=id%2Cp%3Aprojects%21inner%28t%3Atasks%21inner%28%29%29",
+      "content-range": "0-0/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/nested-inner-with-columns": {
+    "body": [
+      {
+        "id": 2,
+        "p": [
+          {
+            "id": 3
+          }
+        ]
+      }
+    ],
+    "headers": {
+      "content-location": "/clients?order=id&p.order=id&p.t.name=eq.Code%20IOS&select=id%2Cp%3Aprojects%21inner%28id%2Ct%3Atasks%21inner%28%29%29",
+      "content-range": "0-0/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/selected-columns": {
+    "body": [
+      {
+        "id": 2,
+        "p": [
+          {
+            "id": 3
+          }
+        ]
+      }
+    ],
+    "headers": {
+      "content-location": "/clients?order=id&p.name=eq.IOS&p.order=id&select=id%2Cp%3Aprojects%21inner%28id%29",
+      "content-range": "0-0/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/selected-count-aggregate": {
+    "body": [
+      {
+        "id": 1,
+        "p": [
+          {
+            "count": 0
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "p": [
+          {
+            "count": 1
+          }
+        ]
+      }
+    ],
+    "headers": {
+      "content-location": "/clients?order=id&p.name=eq.IOS&select=id%2Cp%3Aprojects%21inner%28count%28%29%29",
+      "content-range": "0-1/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/selectless-filter": {
+    "body": [
+      {
+        "id": 2
+      }
+    ],
+    "headers": {
+      "content-location": "/clients?order=id&projs.name=in.%28IOS%2COSX%29&select=id%2Cprojs%3Aprojects%21inner%28%29",
+      "content-range": "0-0/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/selectless-filter-none": {
+    "body": [],
+    "headers": {
+      "content-location": "/clients?order=id&projs.name=eq.nothing&select=id%2Cprojs%3Aprojects%21inner%28%29",
+      "content-range": "*/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/selectless-no-filter": {
+    "body": [
+      {
+        "id": 1
+      },
+      {
+        "id": 2
+      }
+    ],
+    "headers": {
+      "content-location": "/clients?order=id&select=id%2Cprojects%21inner%28%29",
+      "content-range": "0-1/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/to-one": {
+    "body": [
+      {
+        "id": 3
+      },
+      {
+        "id": 4
+      }
+    ],
+    "headers": {
+      "content-location": "/projects?c.name=eq.Apple&order=id&select=id%2Cc%3Aclients%21inner%28%29",
+      "content-range": "0-1/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/two-aliases-disjoint": {
+    "body": [],
+    "headers": {
+      "content-location": "/clients?a.name=eq.Windows%207&b.name=eq.IOS&order=id&select=id%2Ca%3Aprojects%21inner%28%29%2Cb%3Aprojects%21inner%28%29",
+      "content-range": "*/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/two-aliases-intersection": {
+    "body": [
+      {
+        "id": 1
+      }
+    ],
+    "headers": {
+      "content-location": "/clients?a.name=eq.Windows%207&b.name=eq.Windows%2010&order=id&select=id%2Ca%3Aprojects%21inner%28%29%2Cb%3Aprojects%21inner%28%29",
+      "content-range": "0-0/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  },
+  "inner_embed_semijoin/with-root-filter": {
+    "body": [
+      {
+        "id": 2
+      }
+    ],
+    "headers": {
+      "content-location": "/clients?id=eq.2&p.name=eq.OSX&select=id%2Cp%3Aprojects%21inner%28%29",
+      "content-range": "0-0/*",
+      "content-type": "application/json; charset=utf-8"
+    },
+    "status": 200
+  }
+}

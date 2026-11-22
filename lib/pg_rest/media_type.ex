@@ -4,9 +4,10 @@ defmodule PgRest.MediaType do
 
   `kind` is what PgRest can answer: `:json` (`application/json`), `:object`
   (`application/vnd.pgrst.object[+json]`), `:array` (`application/vnd.pgrst.array[+json]`),
-  `:csv` (`text/csv`), `:plan` (`application/vnd.pgrst.plan[+json|+text]`), `:any` (`*/*`) or
-  `:other`. Matching is case-insensitive. `raw` is the type as the client wrote it with the `q`
-  parameter dropped (it is what a `PGRST107` lists). `nulls_stripped?` is the `nulls=stripped`
+  `:csv` (`text/csv`), `:geojson` (`application/geo+json`), `:plan`
+  (`application/vnd.pgrst.plan[+json|+text]`), `:any` (`*/*`) or `:other`. Matching is
+  case-insensitive. `raw` is the type as the client wrote it with the `q` parameter dropped (it
+  is what a `PGRST107` lists). `nulls_stripped?` is the `nulls=stripped`
   parameter, valid on `:array` and `:object` only. `plan` is set for `:plan`: its `format`, the
   media type it is `for` (`application/json` when the client names none) and its `options`, in
   PostgREST's order (`analyze`, `verbose`, `settings`, `buffers`, `wal`). A plan's `raw` is
@@ -17,7 +18,7 @@ defmodule PgRest.MediaType do
   @enforce_keys [:kind, :raw]
   defstruct [:kind, :raw, :plan, nulls_stripped?: false, q: 1.0]
 
-  @type kind :: :json | :object | :array | :csv | :plan | :any | :other
+  @type kind :: :json | :object | :array | :csv | :geojson | :plan | :any | :other
   @type plan_option :: :analyze | :verbose | :settings | :buffers | :wal
   @type plan :: %{format: :text | :json, for: t(), options: [plan_option()]}
 
@@ -39,6 +40,10 @@ defmodule PgRest.MediaType do
   @spec json() :: t()
   def json, do: %__MODULE__{kind: :json, raw: "application/json"}
 
+  @doc "`application/geo+json`, served when the database has PostGIS."
+  @spec geojson() :: t()
+  def geojson, do: %__MODULE__{kind: :geojson, raw: "application/geo+json"}
+
   @doc """
   The `Content-Type` of a response in this media type. The stripped types name the parameter
   as PostgREST does; an `:array` that is not stripped is plain JSON. Error bodies are always
@@ -46,6 +51,7 @@ defmodule PgRest.MediaType do
   """
   @spec content_type(t()) :: String.t()
   def content_type(%__MODULE__{kind: :csv}), do: "text/csv; charset=utf-8"
+  def content_type(%__MODULE__{kind: :geojson}), do: "application/geo+json; charset=utf-8"
   def content_type(%__MODULE__{kind: :plan, raw: raw}), do: raw <> "; charset=utf-8"
 
   def content_type(%__MODULE__{kind: :object, nulls_stripped?: stripped?}),

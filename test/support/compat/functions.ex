@@ -34,6 +34,6 @@ defmodule PgRest.Compat.Functions do
        status_then_raise guc_headers_raw guc_both_bad delete_items_returns_setof delete_items_returns_table
        delete_items_returns_void overloaded_unnamed_param raise_pt402 raise_sqlstate_test1
        raise_sqlstate_test2 raise_sqlstate_test3 raise_sqlstate_test4
-       raise_sqlstate_invalid_json_message raise_sqlstate_invalid_json_details raise_sqlstate_missing_details UpperEcho typed_echo partially_unnamed raise_payload raise_state)
+       raise_sqlstate_invalid_json_message raise_sqlstate_invalid_json_details raise_sqlstate_missing_details UpperEcho typed_echo partially_unnamed raise_payload raise_state get_geo_place geo_place_count geo_place_center)
   end
 end

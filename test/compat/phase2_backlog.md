@@ -32,7 +32,7 @@ every upstream test has an identical local test.
 - OpenAPI root: future schema-document generation (OpenApi specs).
 - Proxy-Status and client-error-verbosity: not implemented response/configuration contracts (ErrorSpec).
 - db-max-rows-driven estimated view counts: needs view-specific catalog estimation (QueryLimitedSpec).
-- PostGIS/GeoJSON, extension operators/types and domain data representations: future syntax/extension adapter (PostGISSpec, QuerySpec data representations).
+- PostGIS spatial operators, other extension operators/types and domain data representations: future syntax/extension adapter (QuerySpec data representations). GeoJSON output is done in 0.3.0 (`geojson/*`, `geo_plain_json/*`).
 - Custom media handlers and configurable raw output types: future handler registry (CustomMediaSpec, RawOutputTypesSpec).
 - Automatic relationship inference through views/materialized views and partitions: resources declare relationships; no table/view introspection (QuerySpec view/partition sections).
 - Plan costs, exact SQL nodes, index choices and PostgreSQL-version-specific settings: engine-specific performance assertions belong to Phase 3; supported plan responses are recorded.

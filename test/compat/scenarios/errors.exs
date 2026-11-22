@@ -71,5 +71,10 @@ rb = {"prefer", "tx=rollback"}
     fixture: :supabase,
     path: "/private_docs?order=id.bogus"
   },
-  %{id: "errors/denied-table-valid-filter", fixture: :supabase, path: "/private_docs?id=eq.1"}
+  %{
+    id: "errors/denied-table-valid-filter",
+    fixture: :supabase,
+    path: "/private_docs?id=eq.1",
+    ignore_error_hint: true
+  }
 ]

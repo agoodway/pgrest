@@ -77,12 +77,15 @@ defmodule PgRest.Request.AcceptTest do
     assert stripped?.(~s|application/vnd.pgrst.array+json;nulls="stripped"|)
   end
 
-  test "an unknown type, application/*, and geo+json are :other" do
-    assert kinds("text/unknowntype, application/*, application/geo+json") == [
-             :other,
-             :other,
-             :other
-           ]
+  test "an unknown type and application/* are :other" do
+    assert kinds("text/unknowntype, application/*") == [:other, :other]
+  end
+
+  test "geo+json is its own kind and ignores parameters" do
+    assert [%MediaType{kind: :geojson, raw: "application/geo+json", nulls_stripped?: false}] =
+             Accept.parse("application/geo+json;nulls=stripped")
+
+    assert kinds("APPLICATION/GEO+JSON") == [:geojson]
   end
 
   describe "the plan type" do

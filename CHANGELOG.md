@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0 (2026-11-22)
+
+### Added
+
+- `Accept: application/geo+json` is served on databases with PostGIS as a FeatureCollection built by `ST_AsGeoJSON(record)`, as PostgREST v14 does, for reads, embeds, spreads, RPC and write representations, including `application/vnd.pgrst.plan` with `for="application/geo+json"`. Without PostGIS it stays a 406 `PGRST107`. Not offered for a request that reads a resource with `after_load/2`. See `docs/guides/postgis.md`.
+- `docs/guides/postgis.md`: geo+json, GeoJSON in ordinary JSON (`geometry` columns, `?select=col::geometry` casts, `security_invoker` cast views) and the recorded edge cases.
+- Plug option `extra_search_path`, PostgREST's `db-extra-search-path` (default `["public"]`). It must be a non-empty list; `[]` raises at `PgRest.Plug.init/1`.
+
+### Changed
+
+- Selectless `!inner` to-many embeds compile to a semijoin (`WHERE EXISTS`) instead of a lateral join; responses unchanged (PostgREST's count query uses the same `EXISTS` form). See `docs/guides/compatibility.md`.
+- The test harness runs on Postgres 17 (the Supabase image) with PostGIS 3.3.7 enabled in the fixture databases; PostgreSQL 17 is the supported test baseline. Known difference: a `42501` table denial built by PgRest carries no `GRANT` hint (the hint comes from the Supabase Postgres `supautils` extension, not upstream PostgreSQL 17); the differential suite ignores only that member (see `docs/guides/pg17-drift.md`). No runtime effect otherwise.
+
+### Fixed
+
+- A relationship declaration naming a column that is not a column of its resource, target or junction raises `ArgumentError` at registry start instead of failing the first request with a 500. Behavior change: a registry with such an explicit relationship no longer starts.
+
 ## 0.2.0 (2026-11-18)
 
 PostgREST v14 compatibility pipeline. Read `docs/guides/upgrading-0.1-to-0.2.md` before upgrading:

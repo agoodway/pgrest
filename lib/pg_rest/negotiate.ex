@@ -5,8 +5,9 @@ defmodule PgRest.Negotiate do
 
   `offered/1` lists the kinds every endpoint answers (a table, or a function of any return
   type, as recorded from PostgREST): JSON, `vnd.pgrst.object`, `vnd.pgrst.array` and CSV.
-  `application/geo+json` is never offered (PostGIS is not supported), so it
-  gets the ordinary `PGRST107`.
+  `application/geo+json` is offered with the option `geo?: true`, which `negotiate/2` and
+  `resolve/5` set when their `context` carries the database's PostGIS
+  (`PgRest.Catalog.Facts.postgis`); without it the type gets the ordinary `PGRST107`.
 
   ## The plan type
 
@@ -15,7 +16,7 @@ defmodule PgRest.Negotiate do
   `for=` this library serves (JSON, `*/*`, object, array, CSV), never for a custom media
   handler (`text/xml`, `application/vnd.twkb`).
 
-  `negotiate/1` is provisional (it fails early when nothing at all is acceptable and never
+  `negotiate/2` is provisional (it fails early when nothing at all is acceptable and never
   looks at the gate); `resolve/5` picks the **final** media type once the plan is known, with
   the plan gate and the `after_load/2` restrictions applied to the same choice, so a plan
   type that did not pass the gate cannot be returned. A plan is offered only when:
@@ -32,11 +33,12 @@ defmodule PgRest.Negotiate do
 
   ## Differences from PostgREST
 
-    * PostgREST also serves `application/geo+json`; here it is always a `PGRST107` (no PostGIS).
-    * For a request that reads a resource with `after_load/2` (a PgRest concept), CSV and
-      `nulls=stripped` are not offered: the callbacks need decoded JSON rows with their nulls, and
-      skipping them could leak what they redact. A client that also accepts JSON gets JSON;
-      PostgREST would send CSV.
+    * Without PostGIS, `application/geo+json` is a 406 `PGRST107`; PostgREST fails in SQL with a
+      404 `42883`.
+    * For a request that reads a resource with `after_load/2` (a PgRest concept), CSV,
+      `application/geo+json` and `nulls=stripped` are not offered: the callbacks need decoded
+      JSON rows with their nulls, and skipping them could leak what they redact. A client that
+      also accepts JSON gets JSON; PostgREST would send CSV.
     * `options=analyze` on a write (or a call that may write) needs `Prefer: tx=rollback`, since
       `EXPLAIN ANALYZE` runs it. PostgREST runs it and commits unless the client asks for a
       rollback, so `Accept: application/vnd.pgrst.plan; options=analyze` on `POST /t` inserts a
@@ -52,10 +54,15 @@ defmodule PgRest.Negotiate do
 
   @kinds [:json, :object, :array, :csv]
 
-  @doc "The media kinds an endpoint answers. Option `:plan?` (default `false`) adds `:plan`."
+  @doc """
+  The media kinds an endpoint answers. Option `:geo?` (default `false`) adds `:geojson`, option
+  `:plan?` (default `false`) adds `:plan`.
+  """
   @spec offered(keyword()) :: [MediaType.kind()]
   def offered(opts \\ []) do
-    if Keyword.get(opts, :plan?, false), do: @kinds ++ [:plan], else: @kinds
+    geo = if Keyword.get(opts, :geo?, false), do: [:geojson], else: []
+    plan = if Keyword.get(opts, :plan?, false), do: [:plan], else: []
+    @kinds ++ geo ++ plan
   end
 
   @doc """
@@ -96,21 +103,25 @@ defmodule PgRest.Negotiate do
   The provisional media type, before planning: `choose/3` over every kind, plan included, so a
   request nothing can answer fails before anything is planned. It never looks at the plan
   gate, which `resolve/5` applies to the final choice, so the order of the errors does not
-  depend on it.
+  depend on it. `application/geo+json` is offered when `context` carries the `postgis` fact,
+  as in `resolve/5`.
   """
-  @spec negotiate(Request.t()) :: {:ok, MediaType.t()} | {:error, Error.t()}
-  def negotiate(%Request{accepts: accepts}), do: choose(accepts, offered(plan?: true))
+  @spec negotiate(Request.t(), map()) :: {:ok, MediaType.t()} | {:error, Error.t()}
+  def negotiate(%Request{accepts: accepts}, context \\ %{}),
+    do: choose(accepts, offered(plan?: true, geo?: postgis?(context)))
 
   @doc """
   The final media type, once the plan is known: the one structural step that decides it.
 
   `plan` is the plan the response reads (`nil` for a write without a representation). A plan
-  with an `after_load/2` resource (callbacks work on decoded JSON rows) is not answered as CSV
-  or with the nulls stripped, and the plan type is offered only through the gate (see the
-  moduledoc). Both restrictions shape one `choose/3`, so a client that also accepts JSON falls
-  back to it and anything else gets the `PGRST107` listing every type it asked for.
+  with an `after_load/2` resource (callbacks work on decoded JSON rows) is not answered as CSV,
+  as `application/geo+json` or with the nulls stripped, and the plan type is offered only
+  through the gate (see the moduledoc). Both restrictions shape one `choose/3`, so a client
+  that also accepts JSON falls back to it and anything else gets the `PGRST107` listing every
+  type it asked for.
 
-  `context` carries the `plan_enabled` setting (`false`, `true`, or `(conn, context ->
+  `context` carries the `postgis` fact (`application/geo+json` is offered when it is set), the
+  `plan_enabled` setting (`false`, `true`, or `(conn, context ->
   boolean)`; only `true` counts) and the `authorization` module. Options: `:targets` (the
   resources and function `:explain` is asked on, default `Plan.Read.targets(plan)`) and
   `:mutating?` (default `false`: a write, or a call that may write).
@@ -120,12 +131,15 @@ defmodule PgRest.Negotiate do
   def resolve(%Request{accepts: accepts} = request, plan, conn, context, opts \\ []) do
     loaded? = plan != nil and Plan.Read.after_load?(plan)
     kinds = if loaded?, do: List.delete(@kinds, :csv), else: @kinds
+    geo = if postgis?(context) and not loaded?, do: [:geojson], else: []
 
     state = plan_state(request.authorization_state, plan)
     gate = plan_gate(request, conn, context, opts, plan, state)
 
-    choose(accepts, [:plan | kinds], stripped?: not loaded?, plan_ok?: gate)
+    choose(accepts, [:plan | kinds ++ geo], stripped?: not loaded?, plan_ok?: gate)
   end
+
+  defp postgis?(context), do: context[:postgis] != nil
 
   defp plan_state(state, nil), do: state
   defp plan_state(state, plan), do: %{state | nodes: Plan.Read.authorization_nodes(plan)}

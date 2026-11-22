@@ -319,20 +319,6 @@ disabled_scenarios = [
   )
 ]
 
-# PostgREST also serves `for="application/geo+json"` (its PostGIS aggregate; a 404 `42883`
-# without PostGIS): never offered here (`PgRest.Negotiate`).
-geo = %{
-  id: "plan/for-geo-json",
-  path: "/projects",
-  headers: [plan_for.("application/geo+json", "")],
-  only: :pgrest,
-  expect: %{
-    status: 406,
-    headers: %{"content-type" => "application/json; charset=utf-8"},
-    body: disabled_body.(~s(application/vnd.pgrst.plan+json; for="application/geo+json"))
-  }
-}
-
 read_scenarios ++
   error_scenarios ++
-  write_scenarios ++ supabase ++ supabase_writes ++ disabled_scenarios ++ [geo]
+  write_scenarios ++ supabase ++ supabase_writes ++ disabled_scenarios

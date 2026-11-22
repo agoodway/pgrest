@@ -17,15 +17,19 @@ PgRest targets PostgREST v14 and is differential-tested against it: a suite repl
 | `GET/HEAD/POST /rpc/fn` | `GET/HEAD/POST /rpc/fn` | Call a registered function |
 | `OPTIONS /`, `/resource`, `/rpc/fn` | Same routes | Discover allowed methods |
 
+A to-many `!inner` embed that selects no columns (`select=id,tags!inner()&tags.name=eq.a`) only filters its parent, so it compiles to a `WHERE EXISTS (...)` semijoin instead of a lateral join. This holds for reads, exact counts, `HEAD` and write representations, keeps every embed filter and authorization scope, and returns the same rows as the lateral form (PostgREST's own count query uses the same `EXISTS` form). Embeds with selected columns, aggregates, nested embeds, a spread, an embed `limit` or `offset`, an `embed=is.null` filter, and to-one or left embeds keep the lateral join.
+
 The grammar covers the PostgREST operator set (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `like`, `ilike`, `match`, `imatch`, `in`, `is`, `isdistinct`, `cs`, `cd`, `ov`, `sl`, `sr`, `nxl`, `nxr`, `adj`, full-text `fts`/`plfts`/`phfts`/`wfts`, `any`/`all` quantifiers, `not`), logic trees (`and`, `or`, nested, depth capped at 16), JSON paths (`->`, `->>`), casts, aliases, and embedding (`!hint`, `!inner`, `!left`, spreads `...rel(...)`).
 
 Aggregate functions (`count()`, `col.sum()`, `avg`, `min`, `max`, with implicit grouping, in embeds and hoisted from to-one spreads) need the plug option `aggregates: true`; otherwise `PGRST123`.
 
-`Accept` negotiation serves `application/json`, `application/vnd.pgrst.object+json`, `application/vnd.pgrst.array+json`, the `;nulls=stripped` variants of those two, and `text/csv`. Anything else is a 406 `PGRST107`.
+`Accept` negotiation serves `application/json`, `application/vnd.pgrst.object+json`, `application/vnd.pgrst.array+json`, the `;nulls=stripped` variants of those two, and `text/csv`, and `application/geo+json` on databases with PostGIS (see the [PostGIS guide](postgis.md)). Anything else is a 406 `PGRST107`.
 
 `application/vnd.pgrst.plan[+json|+text]` answers with the execution plan of the statement the request would run (`for="<type>"`, default `application/json`; `options=analyze|verbose|settings|buffers|wal`). It needs the plug option `plan_enabled` (default `false`, like `db-plan-enabled`) and, with an `:authorization` module, the `:explain` operation on every resource and function it touches. Otherwise it is a 406 `PGRST107`, as if the type did not exist.
 
 `OPTIONS /table` answers with an `Allow` header and no body (the methods `allow:` permits; `PUT` needs a primary key), `OPTIONS /` with `OPTIONS,GET,HEAD`, and `OPTIONS /rpc/fn` with `OPTIONS,POST` for a volatile function, else `OPTIONS,GET,HEAD,POST`. Any other method is a 405 `PGRST117`.
+
+The plug option `extra_search_path` is PostgREST's `db-extra-search-path` (default `["public"]`), described in the [PostGIS guide](postgis.md#search-path-for-extension-types). It must be a non-empty list of distinct, non-empty strings; `[]` raises `ArgumentError` at `PgRest.Plug.init/1`, where PostgREST accepts an empty value. The list replaces the default and follows the function and resource schemas of the request, so omitting `"public"` leaves it off the path unless a resource lives there.
 
 ## Request pipeline
 
@@ -66,15 +70,17 @@ Everything else is compared against the pinned PostgREST by the differential sui
 - `Prefer: handling=strict, max-affected=n` on `PATCH`/`DELETE` bounds the rows written. PostgREST compares the rows the response returns, which an aggregating `select=` (`count()`) collapses.
 - A Postgres error that names a column of a read names the generated table alias (`pgrst_t0`), where PostgREST names the table: for example `42803` for the legacy bare `count` selected next to an ungrouped column.
 - `text/csv` and `nulls=stripped` are not offered for a request that reads a resource with `after_load/2`: a client that also accepts JSON gets JSON, any other a 406 `PGRST107`. See `PgRest.Negotiate`.
-- `application/geo+json` is never offered (no PostGIS): 406 `PGRST107`, where PostgREST serves it. See `PgRest.Negotiate`.
+- Without PostGIS, `application/geo+json` is a 406 `PGRST107`; PostgREST always offers it and fails in SQL with a 404 `42883` (undefined function `st_asgeojson`). On PostGIS databases geo+json is served as a FeatureCollection, as PostgREST does. See `PgRest.Negotiate`.
+- `application/geo+json` is not offered for a request that reads a resource with `after_load/2`: a client that also accepts JSON gets JSON, any other a 406 `PGRST107`. See `PgRest.Negotiate`.
 - A call's or write's CSV header lists exactly the columns the body carries. PostgREST also adds unselected filter and key columns, sorts the names and names the column behind an alias (`select=name&id=eq.1` on an RPC gives `id,name` over one column). See `PgRest.SQL.Format`.
 - `options=analyze` on a write, or on a call to a function that may write, is offered only with `Prefer: tx=rollback` honoured (`tx_end: :commit_allow_override`); PostgREST runs and commits it. See `PgRest.Negotiate`.
-- A plan is also a 406 `PGRST107` when the authorization hook denies `:explain` (PostgREST has no such operation); a plan `for=` a custom media handler (`text/xml`, `application/vnd.twkb`) or `application/geo+json` is never offered. See `PgRest.Negotiate`.
+- A plan is also a 406 `PGRST107` when the authorization hook denies `:explain` (PostgREST has no such operation); a plan `for=` a custom media handler (`text/xml`, `application/vnd.twkb`) is never offered. A plan `for="application/geo+json"` is served on PostGIS databases and is a 406 `PGRST107` without PostGIS. See `PgRest.Negotiate`.
 - A plan explains PgRest's own statement, so its nodes differ from PostgREST's in places (a write adds an aggregate over the written rows, a call reads a `pgrst_rpc` CTE). See `PgRest.SQL.Explain`.
 - `PUT` with a payload that lacks a primary key column (or `[]`) is a 400 `PGRST115`; PostgREST answers `42703`. See `PgRest.Write.Put`.
 - `PUT` with several array elements matching the URL is a 400 `PGRST102` and writes nothing; PostgREST fails with a 500 `21000`. See `PgRest.Write.Put`.
 - `OPTIONS` sends no CORS headers (PostgREST sends `Access-Control-Allow-Origin: *`); serve CORS from the host app. Its `Allow` is narrowed by `allow:`. See `PgRest.Plug`.
 - In RLS mode, `roles:` is an allowlist: a token's role outside it (`none`, `postgres`, the authenticator) is a 401 `22023`, where PostgREST switches to any role the authenticator may assume. A superuser or `BYPASSRLS` login raises unless `allow_privileged_login: true`. See `PgRest.Auth`.
+- A `42501` table denial built by PgRest has no `hint`. The Supabase Postgres image (its `supautils` extension, not upstream PostgreSQL) adds an advisory `Grant the required privileges to the current role with: GRANT ... ON <table> TO <role>;` hint, which PostgREST passes on; code, message and status are identical. The differential suite ignores only that member for these scenarios (`ignore_error_hint`).
 - `request.path` is relative to the plug's mount; PostgREST's is the full path. See `PgRest.Auth`.
 - `pre_request` runs after PgRest plans the request, so a planning error (an unknown column) answers before the function's. See `PgRest.Auth`.
 - A missing or short JWT secret is a 500 `PGRSTX00`; PostgREST answers `PGRST300`. See `PgRest.JWT.HS256`.
@@ -92,3 +98,5 @@ Everything else is compared against the pinned PostgREST by the differential sui
 - Multi-parameter functions with an unnamed argument are uncached (`PGRST202`); v14.18 attempts an empty-name POST and returns `42601` (GET returns `PGRST100`). See `PgRest.RPC.Resolver`.
 - Custom RAISE headers replace same-named generated headers; v14.18 emits two Content-Type values when an error supplies one. See `PgRest.Responder`.
 - Custom RAISE `status_text` is validated but the HTTP reason phrase comes from the host server; PostgREST sends the supplied phrase. See `PgRest.Error.Translate`.
+- GeoJSON in ordinary JSON: PgRest has no rendering option for it. A `geometry` column is GeoJSON in plain JSON, a `geography` column is hex EWKB, and `?select=col::geometry` (or a `security_invoker` cast view) returns GeoJSON for a `geography` column at the root, in embeds and in spreads, all as PostgREST does. The cast needs PostGIS on the request `search_path` (`extra_search_path`). See the [PostGIS guide](postgis.md).
+- PostGIS spatial filter operators are not supported (PostgREST has none either); use RPC functions. See the [PostGIS guide](postgis.md#not-yet-supported).

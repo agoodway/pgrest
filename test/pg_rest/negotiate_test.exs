@@ -38,7 +38,7 @@ defmodule PgRest.NegotiateTest do
       assert message == "None of these media types are available: text/bar, text/foo"
     end
 
-    test "geo+json is never offered" do
+    test "geo+json is not offered by default" do
       assert {:error,
               %Error{message: "None of these media types are available: application/geo+json"}} =
                choose("application/geo+json")
@@ -47,6 +47,38 @@ defmodule PgRest.NegotiateTest do
     test "the stripped object type keeps its flag" do
       assert {:ok, %{kind: :object, nulls_stripped?: true}} =
                choose("application/vnd.pgrst.object+json;nulls=stripped")
+    end
+  end
+
+  describe "geo+json" do
+    test "is not offered without PostGIS" do
+      assert {:error,
+              %Error{
+                code: "PGRST107",
+                message: "None of these media types are available: application/geo+json"
+              }} = choose("application/geo+json", Negotiate.offered())
+    end
+
+    test "is offered with PostGIS" do
+      assert {:ok, %MediaType{kind: :geojson}} =
+               choose("application/geo+json", Negotiate.offered(geo?: true))
+    end
+
+    test "q-values decide between json and geo+json" do
+      offered = Negotiate.offered(geo?: true)
+
+      assert {:ok, %{kind: :geojson}} =
+               choose("application/json;q=0.5, application/geo+json", offered)
+
+      assert {:ok, %{kind: :json}} =
+               choose("application/geo+json;q=0.1, application/json", offered)
+
+      assert {:ok, %{kind: :json}} = choose("*/*", offered)
+    end
+
+    test "falls back to JSON when geo+json is not offered" do
+      assert {:ok, %{kind: :json}} =
+               choose("application/geo+json, application/json;q=0.5", Negotiate.offered())
     end
   end
 
@@ -153,6 +185,42 @@ defmodule PgRest.NegotiateTest do
     end
 
     @projects PgRest.Compat.Resources.Projects
+
+    @postgis %{schema: "extensions", version: "3.5.0"}
+
+    test "geo+json is never offered for an after_load/2 plan" do
+      plan = %Plan.Read{resource: Loaded}
+
+      assert {:error, %Error{code: "PGRST107"}} =
+               resolve("application/geo+json", plan, %{postgis: @postgis})
+
+      assert {:ok, %{kind: :json}} =
+               resolve("application/geo+json, application/json", plan, %{postgis: @postgis})
+    end
+
+    test "geo+json is offered by resolve/5 only with PostGIS" do
+      plan = %Plan.Read{resource: nil}
+
+      assert {:ok, %{kind: :geojson}} =
+               resolve("application/geo+json", plan, %{postgis: @postgis})
+
+      assert {:error, %Error{code: "PGRST107"}} =
+               resolve("application/geo+json", plan, %{postgis: nil})
+    end
+
+    test "a plan for geo+json needs PostGIS and the plan gate" do
+      accept = ~s(application/vnd.pgrst.plan+json; for="application/geo+json")
+      plan = %Plan.Read{resource: nil}
+
+      assert {:ok, %{kind: :plan, plan: %{for: %{kind: :geojson}}}} =
+               resolve(accept, plan, %{postgis: @postgis, plan_enabled: true})
+
+      assert {:error, %Error{code: "PGRST107"}} =
+               resolve(accept, plan, %{postgis: nil, plan_enabled: true})
+
+      assert {:error, %Error{code: "PGRST107"}} =
+               resolve(accept, plan, %{postgis: @postgis, plan_enabled: false})
+    end
 
     defp resolve(header, plan, context \\ %{plan_enabled: true}, opts \\ []) do
       request = %Request{accepts: Accept.parse(header), prefer: %PgRest.Prefer{}}

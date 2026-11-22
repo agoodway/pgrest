@@ -8,6 +8,9 @@ defmodule PgRest.SQL.Read.Embed do
     * to-many: `json_agg(<agg>)::jsonb` inside the lateral, `COALESCE(<agg>.<agg>, '[]')`
       in the outer select list
     * `!inner`: `INNER JOIN LATERAL ... ON <agg>.<agg> IS NOT NULL` (to-one: `ON TRUE`)
+    * a to-many `!inner` embed that selects nothing and only filters its parent compiles to
+      `EXISTS (SELECT 1 FROM <child> WHERE <fk match> AND <filters>)` in the parent's
+      `WHERE` (`semijoins/3`), which the planner runs as a semijoin
     * a spread merges a to-one embed's columns into the parent; a to-many spread yields
       one array per column, ordered by the child's order terms (the child keeps its
       limit and offset, as upstream does)
@@ -28,12 +31,39 @@ defmodule PgRest.SQL.Read.Embed do
           {[iodata()], [{iodata(), boolean()}], Builder.t()}
   def joins(plan, builder, o) do
     plan.embeds
-    |> Enum.filter(&joined?(&1, plan, o))
+    |> Enum.filter(&(joined?(&1, plan, o) and not semijoin?(&1, plan)))
     |> Enum.reduce({[], [], builder}, fn embed, {joins, selects, b} ->
       {join, select, b} = join(embed, plan, b, o)
       {joins ++ [join], selects ++ select, b}
     end)
   end
+
+  @doc """
+  The `EXISTS` conditions of the plan's semijoin embeds (`semijoin?/2`), added to the parent's
+  `WHERE` in reads and in count queries alike. The child is compiled as a count node: only
+  its filters, scope and parent match, which is all existence depends on.
+  """
+  @spec semijoins(Plan.Read.t(), Builder.t(), map()) :: {[iodata()], Builder.t()}
+  def semijoins(plan, builder, o) do
+    plan.embeds
+    |> Enum.filter(&semijoin?(&1, plan))
+    |> Enum.map_reduce(builder, fn embed, b ->
+      {child, b} = Read.node(embed.plan, embed, b, %{o | count?: true, cte?: false})
+      {["EXISTS (", child, ")"], b}
+    end)
+  end
+
+  # A to-many `!inner` embed that only filters its parent: nothing selected (no columns,
+  # aggregates or nested embeds), no spread or merge, no window on its rows (`limit=0` or an
+  # offset change which parents have a row), and no `embed=is.null` filter of the parent reads
+  # its lateral. An embed `order` or a positive limit never changes whether a row exists.
+  defp semijoin?(%Plan.Embed{join: :inner, spread: false, merge: false} = embed, parent) do
+    not Plan.Embed.to_one?(embed) and embed.plan.select == [] and embed.plan.embeds == [] and
+      is_nil(embed.plan.limit) and embed.plan.offset == 0 and
+      embed.output_name not in null_embeds(parent.where)
+  end
+
+  defp semijoin?(_embed, _parent), do: false
 
   defp joined?(_embed, _plan, %{count?: false}), do: true
 

@@ -71,22 +71,6 @@ edge_rows =
     headers: [{"accept", "text/unknowntype, text/other"}]
   },
   %{
-    id: "media_types/accept-geo-json",
-    path: "/projects?select=id",
-    headers: [{"accept", "application/geo+json"}],
-    only: :pgrest,
-    expect: %{
-      status: 406,
-      headers: %{"content-type" => "application/json; charset=utf-8"},
-      body: %{
-        "code" => "PGRST107",
-        "details" => nil,
-        "hint" => nil,
-        "message" => "None of these media types are available: application/geo+json"
-      }
-    }
-  },
-  %{
     id: "media_types/accept-array-json-plain",
     path: "/organizations?select=id,referee,auditor&order=id",
     headers: [{"accept", "application/vnd.pgrst.array+json"}]

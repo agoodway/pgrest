@@ -24,7 +24,7 @@ Add `pgrest` to your dependencies in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:pgrest, "~> 0.2.0"}
+    {:pgrest, "~> 0.3.0"}
   ]
 end
 ```
@@ -88,6 +88,12 @@ forward "/api", PgRest.Plug, repo: MyApp.Repo
 forward "/api", to: PgRest.Plug, init_opts: [repo: MyApp.Repo]
 ```
 
+Set `extra_search_path: ["public", "extensions"]` to resolve extension types such as PostGIS
+`geometry` installed outside `public` (PostgREST's `db-extra-search-path`); the default is `["public"]`.
+
+`Accept: application/geo+json` answers a GeoJSON FeatureCollection on databases with PostGIS, as
+PostgREST does; see the [PostGIS guide](docs/guides/postgis.md). Spatial filter operators are not supported.
+
 ### 4. Query with any PostgREST client
 
 ```javascript
@@ -131,6 +137,7 @@ Or without Hivemind: `cd demo && mix setup && mix phx.server`.
 - [Functions and RPC](docs/guides/rpc.md): declarations, introspection, scoped results and response overrides
 - [Filtering Ecto queries](docs/guides/ecto-filter.md): PostgREST filters on your own Ecto queries with `PgRest.Ecto.Filter`
 - [Authorization and RLS](docs/guides/authorization-and-rls.md): policies, roles and security boundaries
+- [PostGIS and GeoJSON](docs/guides/postgis.md): `application/geo+json`, GeoJSON in ordinary JSON, `extra_search_path`
 - [Compatibility](docs/guides/compatibility.md): supported operations, request pipeline, known differences from PostgREST
 - [Telemetry](docs/guides/telemetry.md): events and metadata
 - [Testing](docs/guides/testing.md): the docker compose test harness

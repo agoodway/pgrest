@@ -20,6 +20,30 @@ defmodule PgRest.ExecutorTest do
   defp probe_count,
     do: Repo.query!("SELECT count(*) FROM public.pgrest_tx_probe").rows |> hd() |> hd()
 
+  describe "config/3 search_path" do
+    defp config_search_path(extra) do
+      {:ok, request} = PgRest.Request.from_conn(Plug.Test.conn("GET", "/geo_places"), [])
+
+      {:ok, plan} =
+        PgRest.Planner.plan_read(request, Resources.GeoPlaces, %{
+          repo: Repo,
+          graph: PgRest.Registry.graph()
+        })
+
+      opts = PgRest.Plug.init([repo: Repo] ++ extra)
+      Executor.config(opts, plan, %Prefer{}).search_path
+    end
+
+    test "the default search path is unchanged" do
+      assert config_search_path([]) == ["test", "public"]
+    end
+
+    test "extra_search_path follows the resource schemas, in order, without duplicates" do
+      assert config_search_path(extra_search_path: ["public", "extensions", "test"]) ==
+               ["test", "public", "extensions"]
+    end
+  end
+
   describe "repo_opts/2" do
     test "merges log, telemetry options and the timeout" do
       assert [log: false, telemetry_options: [pgrest: true]] =

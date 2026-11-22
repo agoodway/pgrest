@@ -193,6 +193,34 @@ defmodule PgRest.SchemaGraphTest do
       end
     end
 
+    test "a declared source column that is not a field raises" do
+      assert_raise ArgumentError,
+                   ~r/BadSourceColumn relationship :other names column "nope_id", which is not a column of PgRest.GraphTest.BadSourceColumn/,
+                   fn ->
+                     SchemaGraph.build([GraphTest.BadSourceColumn, GraphTest.ExplB])
+                   end
+    end
+
+    test "a declared target column that is not a field raises" do
+      assert_raise ArgumentError,
+                   ~r/names column "nope", which is not a column of PgRest.GraphTest.ExplB/,
+                   fn ->
+                     SchemaGraph.build([GraphTest.BadTargetColumn, GraphTest.ExplB])
+                   end
+    end
+
+    test "a junction column that is not a field raises" do
+      assert_raise ArgumentError,
+                   ~r/names column "nope", which is not a column of PgRest.GraphTest.ExplJ/,
+                   fn ->
+                     SchemaGraph.build([
+                       GraphTest.BadJunctionColumn,
+                       GraphTest.ExplB,
+                       GraphTest.ExplJ
+                     ])
+                   end
+    end
+
     test "different constraint names on the same columns are two relationships" do
       graph = SchemaGraph.build([GraphTest.ConflParent, GraphTest.ConflKid])
 

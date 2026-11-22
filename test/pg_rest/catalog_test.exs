@@ -201,6 +201,15 @@ defmodule PgRest.CatalogFactsTest do
     assert is_integer(version) and version >= 160_000
   end
 
+  test "facts report the PostGIS schema and version" do
+    Catalog.forget(PgRest.Compat.Repo)
+
+    assert %Facts{postgis: %{schema: "extensions", version: version}} =
+             Catalog.facts(PgRest.Compat.Repo)
+
+    assert version =~ ~r/^3\.\d+\.\d+/
+  end
+
   test "reads the settings of the roles the login is a member of, as PostgREST (I4)" do
     Catalog.forget(PgRest.Compat.AuthenticatorRepo)
 

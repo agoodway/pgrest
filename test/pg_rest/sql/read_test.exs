@@ -71,6 +71,89 @@ defmodule PgRest.SQL.ReadTest do
       refute sql =~ "<> '[]'"
     end
 
+    test "a selectless !inner to-many embed is an EXISTS semijoin, not a lateral" do
+      {sql, _} = statement("/clients?select=id,p:projects!inner()&p.name=eq.IOS", R.Clients)
+      assert sql =~ "EXISTS (SELECT 1 FROM"
+      refute sql =~ "JOIN LATERAL"
+    end
+
+    test "a selectless !inner many-to-many embed is an EXISTS over the junction" do
+      {sql, _} = statement("/users?select=id,t:tasks!inner()&t.id=eq.5", R.Users)
+      assert sql =~ "EXISTS (SELECT 1 FROM"
+      refute sql =~ "JOIN LATERAL"
+    end
+
+    test "the semijoin keeps the embed's logic-tree filters inside the EXISTS" do
+      {sql, _} =
+        statement("/clients?select=id,p:projects!inner()&p.or=(name.eq.IOS,id.eq.1)", R.Clients)
+
+      [_, exists] = String.split(sql, "EXISTS (", parts: 2)
+      assert exists =~ " OR "
+    end
+
+    test "a selectless !inner embed is also a semijoin in the exact count" do
+      {sql, _} =
+        statement("/clients?select=id,p:projects!inner()", R.Clients, %{}, [], [
+          {"prefer", "count=exact"}
+        ])
+
+      refute sql =~ "JOIN LATERAL"
+      assert length(Regex.scan(~r/EXISTS \(SELECT 1 FROM/, sql)) == 1
+    end
+
+    test "two aliases of one relationship are two EXISTS conditions" do
+      {sql, _} =
+        statement(
+          "/clients?select=id,a:projects!inner(),b:projects!inner()&a.id=eq.1&b.id=eq.2",
+          R.Clients
+        )
+
+      assert length(Regex.scan(~r/EXISTS \(SELECT 1 FROM/, sql)) == 2
+    end
+
+    test "!inner with selected columns keeps the lateral" do
+      {sql, _} = statement("/clients?select=id,p:projects!inner(id)", R.Clients)
+      assert sql =~ "INNER JOIN LATERAL"
+      refute sql =~ "EXISTS (SELECT 1 FROM"
+    end
+
+    test "!inner with only a count aggregate keeps the lateral" do
+      {sql, _} =
+        statement("/clients?select=id,p:projects!inner(count())", R.Clients, %{aggregates: true})
+
+      assert sql =~ "INNER JOIN LATERAL"
+    end
+
+    test "!inner with only nested embeds keeps the lateral" do
+      {sql, _} = statement("/clients?select=id,p:projects!inner(t:tasks!inner())", R.Clients)
+      assert sql =~ "INNER JOIN LATERAL"
+    end
+
+    test "a selectless !inner with an embed limit or offset keeps the lateral" do
+      {limited, _} = statement("/clients?select=id,p:projects!inner()&p.limit=0", R.Clients)
+      {offset, _} = statement("/clients?select=id,p:projects!inner()&p.offset=1", R.Clients)
+      assert limited =~ "INNER JOIN LATERAL"
+      assert offset =~ "INNER JOIN LATERAL"
+    end
+
+    test "a selectless !inner embed that the parent filters with is.null keeps the lateral" do
+      {sql, _} = statement("/clients?select=id,p:projects!inner()&p=is.null", R.Clients)
+      assert sql =~ "INNER JOIN LATERAL"
+    end
+
+    test "a selectless !inner to-one embed and a left embed keep the lateral" do
+      {to_one, _} = statement("/projects?select=id,c:clients!inner()", R.Projects)
+      {left, _} = statement("/clients?select=id,projects()", R.Clients)
+      assert to_one =~ "INNER JOIN LATERAL"
+      assert left =~ "LEFT JOIN LATERAL"
+      refute to_one =~ "EXISTS (SELECT 1 FROM"
+    end
+
+    test "a selectless !inner to-many spread keeps the lateral" do
+      {sql, _} = statement("/clients?select=id,...projects!inner()", R.Clients)
+      refute sql =~ "EXISTS (SELECT 1 FROM"
+    end
+
     test "COALESCE(..., '[]') sits in the outer select list, outside the lateral" do
       {sql, _} = statement("/clients?select=id,projects(id)", R.Clients)
       [outer, lateral] = String.split(sql, "LEFT JOIN LATERAL", parts: 2)
@@ -145,6 +228,20 @@ defmodule PgRest.SQL.ReadTest do
       # client 2 only has projects outside the scope
       ids = rows("/clients?select=id,projects!inner(id)&order=id", T.Clients, context)
       assert Enum.map(ids, & &1["id"]) == [1]
+    end
+
+    test "the scope also bounds a selectless inner embed compiled as a semijoin" do
+      context = %{graph: @scoped_graph}
+      path = "/clients?select=id,p:projects!inner()&order=id"
+      {sql, _} = statement(path, T.Clients, context)
+      assert sql =~ "EXISTS (SELECT 1 FROM"
+      refute sql =~ "JOIN LATERAL"
+      assert Enum.map(rows(path, T.Clients, context), & &1["id"]) == [1]
+    end
+
+    test "max_limit leaves a semijoin embed unchanged" do
+      {sql, _} = statement("/clients?select=id,p:projects!inner()", R.Clients, %{max_limit: 1})
+      assert sql =~ "EXISTS (SELECT 1 FROM"
     end
   end
 
