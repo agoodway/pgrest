@@ -309,12 +309,15 @@ defmodule PgRest.Executor do
   @spec config(map(), Plan.Read.t(), PgRest.Prefer.t()) :: map()
   def config(opts, plan, %PgRest.Prefer{} = prefer) do
     transaction = Map.get(opts, :transaction, %{})
+    {isolation, timeout, function_settings} = hoisted(plan, opts.hoisted_tx_settings)
 
     %{
+      isolation: isolation,
+      function_settings: function_settings,
       scrub_details?: Plan.Read.scrub_details?(plan),
       timezone: prefer.timezone,
       statement_cache: opts.statement_cache,
-      statement_timeout: opts.statement_timeout,
+      statement_timeout: timeout || opts.statement_timeout,
       search_path: plan_search_path(plan, opts.extra_search_path),
       read_only?: read_only?(plan) or Map.get(transaction, :read_only?, false),
       authenticated?: Map.get(transaction, :authenticated?, false),
@@ -326,6 +329,42 @@ defmodule PgRest.Executor do
 
   defp read_only?(%Plan.Read{source: {:call, %Plan.Call{read_only?: read_only?}}}), do: read_only?
   defp read_only?(_plan), do: false
+
+  @isolation "default_transaction_isolation"
+  @isolation_levels ["read uncommitted", "read committed", "repeatable read", "serializable"]
+
+  # The `SET` clauses of the called function, as PostgREST hoists them to the call transaction.
+  # `default_transaction_isolation` is the transaction's isolation level whether or not `allowed`
+  # (`:hoisted_tx_settings`) names it (PostgREST's `planIsoLvl` reads the function's settings
+  # directly). Of the rest only those named in `allowed` apply. A `statement_timeout` PgRest can
+  # read replaces the plug's, so the function may run longer than the plug's default and the
+  # client deadline (`timeout_opts/2`) follows it; any other value is set as is, bound.
+  defp hoisted(%Plan.Read{source: {:call, %Plan.Call{function: %{settings: settings}}}}, allowed) do
+    {isolation, settings} = take(settings, @isolation, fn _value -> true end)
+    settings = Enum.filter(settings, fn {name, _value} -> name in allowed end)
+    {timeout, settings} = take(settings, "statement_timeout", &match?({:ok, _}, interval_ms(&1)))
+    {isolation_level(isolation), timeout, settings}
+  end
+
+  defp hoisted(_plan, _allowed), do: {nil, nil, []}
+
+  defp take(settings, name, accept?) do
+    with {_, value} <- List.keyfind(settings, name, 0),
+         true <- accept?.(value) do
+      {value, List.keydelete(settings, name, 0)}
+    else
+      _unnamed_or_rejected -> {nil, settings}
+    end
+  end
+
+  # A value that is not a level is dropped silently, as PostgREST's `planIsoLvl` falls back to the
+  # default level; the function's own `SET` still applies while it runs.
+  defp isolation_level(nil), do: nil
+
+  defp isolation_level(value) do
+    level = value |> String.trim() |> String.trim("'") |> String.downcase()
+    if level in @isolation_levels, do: level
+  end
 
   # Each node's effective schema (`ScopedSource.effective_schema/2`, the scope's prefix first).
   # An RPC runs under the request schema (its function's) first, as PostgREST's
@@ -389,9 +428,12 @@ defmodule PgRest.Executor do
   `:role_settings` (`[{name, value}]`, both bound) and `:gucs`
   (`[{name, value}]`: RLS mode's `role` and `request.*`, `PgRest.Auth`), `transaction_read_only`
   when config `:read_only?` is true, `statement_timeout` when configured and `timezone` for
-  a `Prefer: timezone` (config `:timezone`), all transaction-local, every value a bind
-  parameter. There is never a separate
-  `SET TRANSACTION`: a write under `read_only?` fails with Postgres' `25006`. Config
+  a `Prefer: timezone` (config `:timezone`), then the hoisted `SET` clauses of the called
+  function (config `:function_settings`, bound), all transaction-local, every value a bind
+  parameter. Read-only mode is never a separate `SET TRANSACTION`: a write under `read_only?`
+  fails with Postgres' `25006`. Only a hoisted `default_transaction_isolation` (config
+  `:isolation`) runs `SET TRANSACTION ISOLATION LEVEL` first, unless the repo is already in a
+  transaction (the caller's level stands). Config
   `:pre_request` (a `SELECT "schema"."fn"()` statement) then runs before `fun`.
 
   `fun` returns the response. An `{:error, _}` result, or `prefer.tx == :rollback`, rolls
@@ -402,9 +444,11 @@ defmodule PgRest.Executor do
           result | {:error, Error.t()}
         when result: term()
   def transaction(repo, prefer, fun, config \\ %{}) do
+    nested? = repo.in_transaction?()
+
     repo.transaction(
       fn ->
-        with :ok <- setup(repo, config),
+        with :ok <- setup(repo, config, nested?),
              :ok <- pre_request(repo, config) do
           finish(repo, prefer, fun.())
         else
@@ -430,7 +474,7 @@ defmodule PgRest.Executor do
 
   # PgRest's own GUC names are spliced as literals; a role setting's name comes from the catalog
   # and is bound like its value.
-  defp setup(repo, config) do
+  defp setup(repo, config, nested?) do
     trailing = [
       {"transaction_read_only", if(Map.get(config, :read_only?), do: "on")},
       {"statement_timeout", Map.get(config, :statement_timeout)},
@@ -440,11 +484,21 @@ defmodule PgRest.Executor do
     entries =
       constant([{"search_path", search_path(config)}]) ++
         for({name, value} <- Map.get(config, :role_settings, []), do: {:bound, name, value}) ++
-        constant(Map.get(config, :gucs, []) ++ trailing)
+        constant(Map.get(config, :gucs, []) ++ trailing) ++
+        for({name, value} <- Map.get(config, :function_settings, []), do: {:bound, name, value})
 
     {selects, {params, _next}} = Enum.map_reduce(entries, {[], 1}, &set_config/2)
-    run_setup(repo, selects, Enum.reverse(params), config)
+
+    with :ok <- isolation(repo, config, nested?),
+         do: run_setup(repo, selects, Enum.reverse(params), config)
   end
+
+  # The level is one of `@isolation_levels`, so it is spliced; SET TRANSACTION takes no bind. In
+  # a transaction the caller already opened it would be a `25001`, so the caller's level stands.
+  defp isolation(repo, %{isolation: level} = config, false) when is_binary(level),
+    do: run(repo, "SET TRANSACTION ISOLATION LEVEL " <> level, [], config)
+
+  defp isolation(_repo, _config, _nested?), do: :ok
 
   defp constant(pairs),
     do: for({name, value} <- pairs, value != nil, do: {:constant, name, value})
@@ -455,17 +509,18 @@ defmodule PgRest.Executor do
   defp set_config({:bound, name, value}, {params, n}),
     do: {"set_config($#{n}, $#{n + 1}, true)", {[value, name | params], n + 2}}
 
-  defp pre_request(repo, %{pre_request: sql} = config) when is_binary(sql) do
-    with {:ok, _} <- query(repo, sql, [], config), do: :ok
-  end
+  defp pre_request(repo, %{pre_request: sql} = config) when is_binary(sql),
+    do: run(repo, sql, [], config)
 
   defp pre_request(_repo, _config), do: :ok
 
   defp run_setup(_repo, [], _params, _config), do: :ok
 
   defp run_setup(repo, selects, params, config) do
-    sql = "SELECT " <> Enum.join(selects, ", ")
+    run(repo, "SELECT " <> Enum.join(selects, ", "), params, config)
+  end
 
+  defp run(repo, sql, params, config) do
     with {:ok, _} <- query(repo, sql, params, config), do: :ok
   end
 

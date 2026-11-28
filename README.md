@@ -24,7 +24,7 @@ Add `pgrest` to your dependencies in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:pgrest, "~> 0.3.0"}
+    {:pgrest, "~> 0.4.0"}
   ]
 end
 ```

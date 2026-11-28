@@ -24,6 +24,16 @@ defmodule PgRest.Request.QueryStringTest do
     assert {:ok, [{"id", "eq.1"}, {"limit", "0"}]} = QueryString.parse("id=eq.1;limit=0")
   end
 
+  # PostgREST reads a form body with `parseSimpleQuery`, which splits on `&` only.
+  test "parse_form splits on ampersands only and shares the malformed-escape 400" do
+    assert {:ok, [{"a", "1;b=2"}, {"a", "x y"}, {"k", nil}]} =
+             QueryString.parse_form("a=1;b=2&a=x+y&k")
+
+    for body <- ["a=%zz", "a=%ff"] do
+      assert {:error, %PgRest.Error{status: 400, code: "PGRST100"}} = QueryString.parse_form(body)
+    end
+  end
+
   test "decodes UTF-8 percent-encoding" do
     assert {:ok, [{"name", "eq.été"}]} = QueryString.parse("name=eq.%C3%A9t%C3%A9")
   end

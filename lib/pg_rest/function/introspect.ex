@@ -17,6 +17,11 @@ defmodule PgRest.Function.Introspect do
   Each result column also carries its `pg_type.typcategory` (`PgRest.Function.Return`
   `categories`).
 
+  A return is `:composite`, as in PostgREST's `allFunctions`, when the function has `OUT`,
+  `INOUT` or `TABLE` parameters or its return type is composite once domains are unwrapped (a
+  domain over a composite reads that composite's columns). A bare `record` or `SETOF record`
+  has no columns to read, so it is a `:scalar`, returned as each record's JSON.
+
   ## Differences from PostgREST
 
   Extension-owned functions are never exposed, even when EXECUTE is granted.
@@ -33,7 +38,23 @@ defmodule PgRest.Function.Introspect do
           optional(:as_role) => [String.t()] | nil
         }
 
+  # `base_types` resolves a domain to its non-domain base type, as PostgREST's CTE of that name
+  # does, so a domain over a composite reads as that composite (its columns) while the type text
+  # stays the domain. `proconfig` entries are always `name=value` (the value may hold further
+  # `=`), split at the first one like `PgRest.Catalog`'s role settings.
   @sql """
+  WITH RECURSIVE base_types(oid, base, is_domain) AS (
+    SELECT d.oid, d.typbasetype, b.typtype = 'd'
+    FROM pg_catalog.pg_type d
+    JOIN pg_catalog.pg_type b ON b.oid = d.typbasetype
+    WHERE d.typtype = 'd'
+    UNION ALL
+    SELECT bt.oid, b.typbasetype, nb.typtype = 'd'
+    FROM base_types bt
+    JOIN pg_catalog.pg_type b ON b.oid = bt.base
+    JOIN pg_catalog.pg_type nb ON nb.oid = b.typbasetype
+    WHERE bt.is_domain
+  )
   SELECT
     n.nspname::text,
     p.proname::text,
@@ -47,6 +68,12 @@ defmodule PgRest.Function.Introspect do
       FROM unnest(coalesce(p.proallargtypes, p.proargtypes::oid[])) WITH ORDINALITY AS a(oid, i)
       JOIN pg_catalog.pg_type argt ON argt.oid = a.oid
       ORDER BY a.i
+    ),
+    ARRAY(
+      SELECT ARRAY[pg_catalog.substr(c.setting, 1, pg_catalog.strpos(c.setting, '=') - 1),
+        pg_catalog.substr(c.setting, pg_catalog.strpos(c.setting, '=') + 1)]
+      FROM unnest(coalesce(p.proconfig, '{}')) WITH ORDINALITY AS c(setting, n)
+      ORDER BY c.n
     ),
     pg_catalog.format_type(p.prorettype, NULL),
     t.typtype::text,
@@ -62,7 +89,8 @@ defmodule PgRest.Function.Introspect do
     )
   FROM pg_catalog.pg_proc p
   JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
-  JOIN pg_catalog.pg_type t ON t.oid = p.prorettype
+  LEFT JOIN base_types bt ON bt.oid = p.prorettype AND NOT bt.is_domain
+  JOIN pg_catalog.pg_type t ON t.oid = coalesce(bt.base, p.prorettype)
   LEFT JOIN pg_catalog.pg_class c ON c.oid = t.typrelid
   LEFT JOIN pg_catalog.pg_namespace cn ON cn.oid = c.relnamespace
   WHERE p.prokind = 'f'
@@ -120,7 +148,7 @@ defmodule PgRest.Function.Introspect do
   def transient?(exception), do: Translate.kind(exception) == :connection
 
   defp to_function(row, resources) do
-    [schema, name, volatility, set?, n_defaults, names, modes, types | return] = row
+    [schema, name, volatility, set?, n_defaults, names, modes, types, config | return] = row
     args = args(names, modes, Enum.map(types, &List.first/1))
     categories = Enum.map(types, &List.last/1)
 
@@ -129,7 +157,8 @@ defmodule PgRest.Function.Introspect do
       name: name,
       params: params(args, n_defaults),
       returns: returns(args, categories, set?, return, resources),
-      volatility: Map.fetch!(@volatility, volatility)
+      volatility: Map.fetch!(@volatility, volatility),
+      settings: for([name, value] <- config, do: {name, value})
     }
   end
 
@@ -170,9 +199,6 @@ defmodule PgRest.Function.Introspect do
 
   defp declared_return("void", "p", set?, _rel, _columns, _resources),
     do: %Return{kind: :void, set?: set?, type: "void"}
-
-  defp declared_return("record", "p", set?, _rel, _columns, _resources),
-    do: %Return{kind: :composite, set?: set?, type: "record"}
 
   defp declared_return(type, "c", set?, rel, columns, resources) do
     return = %Return{kind: :composite, set?: set?, type: type, resource: Map.get(resources, rel)}

@@ -383,6 +383,15 @@ defmodule PgRest.Error do
   def invalid_json,
     do: %__MODULE__{status: 400, code: "PGRST102", message: "Empty or invalid json"}
 
+  @doc "`PGRST102`: an RPC body of a media type PostgREST does not read for a function."
+  @spec unsupported_content_type(String.t()) :: t()
+  def unsupported_content_type(type),
+    do: %__MODULE__{
+      status: 400,
+      code: "PGRST102",
+      message: "Content-Type not acceptable: #{type}"
+    }
+
   @doc "`PGRST102`: the request body could not be read."
   @spec unreadable_body() :: t()
   def unreadable_body,

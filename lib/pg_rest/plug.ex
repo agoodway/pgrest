@@ -59,6 +59,18 @@ defmodule PgRest.Plug do
       resource schemas (default `["public"]`), like PostgREST's `db-extra-search-path`:
       extension types and functions there (PostGIS in `extensions`) resolve, and no endpoint
       is created for them.
+    * `:hoisted_tx_settings` - the settings of a function's `SET` clauses that a call hoists
+      to its transaction, like PostgREST's `db-hoisted-tx-settings` (default
+      `["statement_timeout", "plan_filter.statement_cost_limit", "default_transaction_isolation"]`).
+      Postgres applies a function's own `SET` only while the function runs, too late for
+      `statement_timeout`; a hoisted one is set for the whole call transaction, after the plug's
+      settings. A hoisted `statement_timeout` PgRest can parse replaces the plug's
+      `:statement_timeout` (it may be longer, and the client deadline follows it). A function's
+      `default_transaction_isolation` is the transaction's isolation level whether or not it is
+      listed, as in PostgREST; when the repo is already in a transaction on entry,
+      `SET TRANSACTION ISOLATION LEVEL` is skipped (Postgres would raise `25001`) and the
+      caller's level stands. Names match exactly (PostgREST matches them as regular expressions).
+      Introspected functions only: a declared `PgRest.Function` has no settings.
     * `:anonymous?` - without `:rls`, `(conn, context -> boolean)` deciding whether a request is
       anonymous, so a `42501` is a 401, else a 403 (default `&PgRest.Auth.default_anonymous?/2`).
 
@@ -216,6 +228,9 @@ defmodule PgRest.Plug do
   defp validate!(:extra_search_path, value),
     do: check!(:extra_search_path, schema_names?(value), value)
 
+  defp validate!(:hoisted_tx_settings, value),
+    do: check!(:hoisted_tx_settings, setting_names?(value), value)
+
   defp validate!(:anonymous?, value), do: check!(:anonymous?, is_function(value, 2), value)
   defp validate!(:statement_cache, value), do: validate_cache!(value)
   defp validate!(:statement_timeout, value), do: validate_timeout!(value)
@@ -241,15 +256,20 @@ defmodule PgRest.Plug do
     check!(:statement_timeout, valid?, value)
   end
 
-  defp schema_names?([_ | _] = names),
-    do: Enum.all?(names, &schema_name?/1) and Enum.uniq(names) == names
-
+  defp schema_names?([_ | _] = names), do: unique_identifiers?(names)
   defp schema_names?(_other), do: false
 
-  defp schema_name?(name) when is_binary(name),
+  # Setting names may be empty: no function setting is hoisted.
+  defp setting_names?(names) when is_list(names), do: unique_identifiers?(names)
+  defp setting_names?(_other), do: false
+
+  defp unique_identifiers?(names),
+    do: Enum.all?(names, &identifier?/1) and Enum.uniq(names) == names
+
+  defp identifier?(name) when is_binary(name),
     do: name != "" and not String.contains?(name, <<0>>)
 
-  defp schema_name?(_other), do: false
+  defp identifier?(_other), do: false
 
   defp pos?(value), do: is_integer(value) and value > 0
 
@@ -509,11 +529,13 @@ defmodule PgRest.Plug do
     do: options(conn, opts, ["rpc", name])
 
   defp serve_rpc(conn, opts, name) do
-    request_opts = Map.put(opts, :rpc_body, rpc_body(conn))
+    media = Args.body_media(conn)
+    request_opts = Map.put(opts, :rpc_body, rpc_body(media))
 
     with :ok <- check_introspection(opts),
          {:ok, snapshot, {schema, _} = profile} <- profile(conn, opts),
          {:ok, request} <- Request.from_conn(conn, Map.put(request_opts, :profile, profile)),
+         :ok <- check_body_media(request, media),
          :ok <- Args.check_body(request),
          invocation = Args.invocation(request),
          {keys, _filters} = Args.split(request, invocation),
@@ -543,7 +565,16 @@ defmodule PgRest.Plug do
     end
   end
 
-  defp rpc_body(conn), do: if(Args.body_media(conn) == :json, do: :json, else: :raw)
+  defp rpc_body(media) when media in [:json, :form], do: media
+  defp rpc_body(_media), do: :raw
+
+  # Checked after the profile and the query string, before the body is used, as PostgREST's
+  # `userApiRequest` orders them. A GET or HEAD has no body to read; a POST of any other media
+  # type is PostgREST's `PGRST102`.
+  defp check_body_media(%Request{method: "POST"}, {:unsupported, type}),
+    do: {:error, Error.unsupported_content_type(type)}
+
+  defp check_body_media(_request, _media), do: :ok
 
   # A call that may write: the transaction is not read-only (a volatile function over POST).
   defp mutating?(%Plan.Read{source: {:call, %Plan.Call{read_only?: read_only?}}}),

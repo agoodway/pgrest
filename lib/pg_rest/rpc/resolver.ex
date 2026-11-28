@@ -13,7 +13,8 @@ defmodule PgRest.RPC.Resolver do
   is: `:post` (`{:post, :json}`, `application/json`) takes `json` or `jsonb`, `{:post, :text}`
   (`text/plain`) `text`, `{:post, :xml}` (`text/xml`) `xml` and `{:post, :bytea}`
   (`application/octet-stream`) `bytea`. A non-JSON body matches only that unnamed parameter,
-  never a function found by argument names.
+  never a function found by argument names. A form body (`{:post, :form}`) resolves by its
+  field names, as a JSON body does, without the unnamed fallback.
 
   Resolution excludes unnamed parameters other than that single-parameter shape.
 
@@ -28,9 +29,12 @@ defmodule PgRest.RPC.Resolver do
   alias PgRest.Registry.Snapshot
   alias PgRest.SchemaGraph.Fuzzy
 
-  @type invocation :: :read | :post | {:post, :json | :text | :xml | :bytea}
+  @type invocation :: :read | :post | {:post, PgRest.RPC.Args.media()}
 
   # The unnamed-parameter types each body media type can reach.
+  # The media types whose arguments are named, as a read's are.
+  @by_names [:json, :form]
+
   @unnamed %{json: ~w(json jsonb), text: ~w(text), xml: ~w(xml), bytea: ~w(bytea)}
   @unnamed_types @unnamed |> Map.values() |> List.flatten()
   # PostgREST suggests a function name at 0.75 and a parameter list at 0.33.
@@ -55,7 +59,7 @@ defmodule PgRest.RPC.Resolver do
     request = {schema, name, keys, invocation}
 
     case invocation do
-      {:post, media} when media != :json -> unnamed(snap, request, overloads, media)
+      {:post, media} when media not in @by_names -> unnamed(snap, request, overloads, media)
       _json_or_read -> by_names(snap, request, overloads)
     end
   end

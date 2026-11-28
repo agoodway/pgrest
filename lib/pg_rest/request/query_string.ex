@@ -19,8 +19,17 @@ defmodule PgRest.Request.QueryString do
 
   @doc "Splits on `&` or `;`, then the first `=`, decoding both sides."
   @spec parse(binary()) :: {:ok, [{String.t(), String.t() | nil}]} | {:error, Error.t()}
-  def parse(query_string) do
-    with {:ok, pairs} <- query_string |> String.split(["&", ";"], trim: true) |> decode_pairs([]) do
+  def parse(query_string), do: parse(query_string, ["&", ";"])
+
+  @doc """
+  Splits a form body on `&` only (PostgREST reads a form with `parseSimpleQuery`, which does
+  not split on `;`), otherwise as `parse/1`, with the same malformed-escape error.
+  """
+  @spec parse_form(binary()) :: {:ok, [{String.t(), String.t() | nil}]} | {:error, Error.t()}
+  def parse_form(body), do: parse(body, ["&"])
+
+  defp parse(string, separators) do
+    with {:ok, pairs} <- string |> String.split(separators, trim: true) |> decode_pairs([]) do
       {:ok, Enum.reverse(pairs)}
     end
   end

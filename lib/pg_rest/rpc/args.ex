@@ -16,8 +16,16 @@ defmodule PgRest.RPC.Args do
   alias PgRest.RPC.Resolver
   alias PgRest.Write.Payload
 
-  # The body media types a POST can carry to a single unnamed parameter; anything else is JSON.
+  @typedoc "A supported RPC body media type."
+  @type media :: :json | :form | :text | :xml | :bytea
+
+  # The body media types of an RPC POST, as PostgREST's `getPayload` accepts them for a routine:
+  # JSON (also with no Content-Type), a form (its fields are the arguments), and the raw bodies
+  # a single unnamed parameter takes.
   @body_media %{
+    "" => :json,
+    "application/json" => :json,
+    "application/x-www-form-urlencoded" => :form,
     "text/plain" => :text,
     "text/xml" => :xml,
     "application/octet-stream" => :bytea
@@ -37,13 +45,19 @@ defmodule PgRest.RPC.Args do
   def split(%Request{params: params} = request, :post),
     do: {post_keys(request), valued(params)}
 
+  def split(%Request{params: params} = request, {:post, :form}) do
+    keys = request.form |> List.wrap() |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
+    {keys, valued(params)}
+  end
+
   def split(%Request{} = request, {:post, _media}), do: split(request, :post)
 
   @doc """
-  The body media type of a `conn` (its `Content-Type`): `:text`, `:xml`, `:bytea`, or `:json`
-  for anything else, as PostgREST defaults to JSON.
+  The body media type of a `conn` (its `Content-Type`): `:json` (also without a Content-Type),
+  `:form`, `:text`, `:xml` or `:bytea`; any other type is `{:unsupported, type}`, which PostgREST
+  refuses with a 400 `PGRST102` (`PgRest.Error.unsupported_content_type/1`).
   """
-  @spec body_media(Plug.Conn.t()) :: :json | :text | :xml | :bytea
+  @spec body_media(Plug.Conn.t()) :: media() | {:unsupported, String.t()}
   def body_media(%Plug.Conn{} = conn) do
     type =
       conn
@@ -51,7 +65,7 @@ defmodule PgRest.RPC.Args do
       |> List.first("")
       |> Request.media_base()
 
-    Map.get(@body_media, type, :json)
+    Map.get(@body_media, type, {:unsupported, type})
   end
 
   @doc "How the request calls its function, for `PgRest.RPC.Resolver.resolve/5`."
@@ -60,44 +74,66 @@ defmodule PgRest.RPC.Args do
   def invocation(%Request{conn: conn}), do: {:post, body_media(conn)}
 
   @doc """
-  Checks a JSON RPC body before resolution: an array must hold objects that all have the same
-  keys (`PGRST102`), as a bulk write's rows must. A `columns=` list must parse.
+  Checks an RPC body before resolution: a JSON array must hold objects that all have the same
+  keys (`PGRST102`), as a bulk write's rows must, and a `columns=` list must parse. A form body
+  must be read raw (`PgRest.BodyReader`): one `Plug.Parsers` already decoded cannot keep
+  repeated fields in order, so it is a 400 `PGRST102` instead of resolving another overload.
   """
   @spec check_body(Request.t()) :: :ok | {:error, Error.t()}
-  def check_body(%Request{body: body} = request) when is_list(body) do
+  def check_body(%Request{form: nil} = request) do
+    if invocation(request) == {:post, :form},
+      do: {:error, Error.unreadable_body()},
+      else: check_json_body(request)
+  end
+
+  def check_body(%Request{} = request), do: check_json_body(request)
+
+  defp check_json_body(%Request{body: body} = request) when is_list(body) do
     with {:ok, columns} <- Write.columns(request.params),
          {:ok, _keys} <- Payload.uniform_keys(body, columns),
          do: :ok
   end
 
-  def check_body(%Request{} = request) do
+  defp check_json_body(%Request{} = request) do
     with {:ok, _columns} <- Write.columns(request.params), do: :ok
   end
 
   @doc """
   The arguments of the call of `function` (`PgRest.Plan.Call` `args`). A read passes the
   function's parameters the query string names (a variadic one every value in order, any other
-  the last). A JSON POST passes the raw body once, to `json_to_recordset`, or whole to a single
-  unnamed parameter; a non-JSON POST always reaches a single unnamed parameter.
+  the last). A form POST passes its fields (`PgRest.Request` `form`) the same way. A JSON POST
+  passes the raw body once, to `json_to_recordset`, or whole to a single unnamed parameter; a
+  text, xml or binary POST always reaches a single unnamed parameter.
   """
   @spec call_args(Request.t(), Function.t()) :: Plan.Call.args()
   def call_args(%Request{method: method} = request, %Function{} = function)
       when method in ["GET", "HEAD"] do
     {params, _filters} = read_split(request.params)
+    direct(params, function)
+  end
 
+  def call_args(%Request{} = request, %Function{} = function) do
+    case invocation(request) do
+      {:post, :form} -> request.form |> List.wrap() |> direct(function)
+      _body -> body_args(request, function)
+    end
+  end
+
+  # Each parameter the pairs name: a variadic one every value in order, any other the last.
+  defp direct(pairs, function) do
     args =
-      for %{name: name} = param <- function.params, List.keymember?(params, name, 0), into: %{} do
-        values = for {^name, value} <- params, do: value
+      for %{name: name} = param <- function.params, List.keymember?(pairs, name, 0), into: %{} do
+        values = for {^name, value} <- pairs, do: value
         {name, if(param.variadic?, do: values, else: List.last(values))}
       end
 
     {:direct, args}
   end
 
-  def call_args(%Request{} = request, %Function{params: [%{name: ""}]}),
+  defp body_args(%Request{} = request, %Function{params: [%{name: ""}]}),
     do: {:single, raw_body(request)}
 
-  def call_args(%Request{} = request, %Function{}),
+  defp body_args(%Request{} = request, %Function{}),
     do: {:json, raw_body(request), post_keys(request)}
 
   # The body bytes (`PgRest.Request.body_bytes/1`); no body at all is empty.

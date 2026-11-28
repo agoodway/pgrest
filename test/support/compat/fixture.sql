@@ -861,6 +861,75 @@ CREATE FUNCTION ranked_projects() RETURNS SETOF projects
     LANGUAGE sql STABLE
     AS $$ SELECT * FROM test.projects ORDER BY id DESC; $$;
 
+-- Single unnamed raw-body parameters (PostgREST's unnamed_text_param, unnamed_xml_param and
+-- unnamed_bytea_param in test/spec/fixtures/schema.sql).
+CREATE FUNCTION unnamed_text_param(text) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    AS $$ SELECT $1; $$;
+
+CREATE FUNCTION unnamed_xml_param(xml) RETURNS xml
+    LANGUAGE sql IMMUTABLE
+    AS $$ SELECT $1; $$;
+
+CREATE FUNCTION unnamed_bytea_param(bytea) RETURNS bytea
+    LANGUAGE sql IMMUTABLE
+    AS $$ SELECT $1; $$;
+
+-- Bare record returns, as PostgREST's test/spec/fixtures/schema.sql defines them.
+CREATE FUNCTION returns_record() RETURNS record
+    LANGUAGE sql STABLE
+    AS $$ SELECT * FROM test.projects ORDER BY id LIMIT 1; $$;
+
+CREATE FUNCTION returns_setof_record() RETURNS SETOF record
+    LANGUAGE sql STABLE
+    AS $$ SELECT * FROM test.projects ORDER BY id LIMIT 2; $$;
+
+CREATE FUNCTION returns_setof_record_params(id int, name text) RETURNS SETOF record
+    LANGUAGE sql STABLE
+    AS $$ SELECT * FROM test.projects p WHERE p.id >= $1 AND p.name LIKE $2 ORDER BY p.id; $$;
+
+-- A domain over a composite type (PostgREST's ret_composite_domain).
+CREATE TYPE point_2d AS (x integer, y integer);
+CREATE DOMAIN composite_domain AS point_2d;
+
+CREATE FUNCTION ret_composite_domain() RETURNS composite_domain
+    LANGUAGE sql STABLE
+    AS $$ SELECT ROW(10, 5)::test.composite_domain; $$;
+
+CREATE FUNCTION ret_setof_composite_domain() RETURNS SETOF composite_domain
+    LANGUAGE sql STABLE
+    AS $$ SELECT ROW(x, x * 2)::test.composite_domain FROM generate_series(1, 3) x; $$;
+
+-- Hoisted function settings (PostgREST's docs/references/transactions.rst "Hoisted Function
+-- Settings"): statement_timeout is hoisted, work_mem is not.
+CREATE FUNCTION hoisted_timeout_sleep(s float8) RETURNS void
+    LANGUAGE sql STABLE
+    SET statement_timeout TO '100ms'
+    AS $$ SELECT pg_sleep(s); $$;
+
+-- A function's statement_timeout may exceed the plug's: the hoisted one governs the call.
+CREATE FUNCTION hoisted_long_timeout_sleep(s float8) RETURNS void
+    LANGUAGE sql STABLE
+    SET statement_timeout TO '2s'
+    AS $$ SELECT pg_sleep(s); $$;
+
+CREATE FUNCTION serializable_isolation() RETURNS text
+    LANGUAGE sql STABLE
+    SET default_transaction_isolation TO 'serializable'
+    AS $$ SELECT current_setting('transaction_isolation'); $$;
+
+CREATE FUNCTION unhoisted_setting() RETURNS text
+    LANGUAGE sql STABLE
+    SET work_mem TO '1234kB'
+    AS $$ SELECT current_setting('work_mem'); $$;
+
+-- A domain over a table's row type reads as that table, so the table's scope applies.
+CREATE DOMAIN project_domain AS projects;
+
+CREATE FUNCTION domain_projects() RETURNS SETOF project_domain
+    LANGUAGE sql STABLE
+    AS $$ SELECT ROW(p.*)::test.project_domain FROM test.projects p ORDER BY p.id; $$;
+
 CREATE FUNCTION reowned_projects() RETURNS SETOF projects
     LANGUAGE sql STABLE
     AS $$ SELECT id, name, 1 AS client_id FROM test.projects; $$;

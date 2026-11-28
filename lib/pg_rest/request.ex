@@ -35,8 +35,10 @@ defmodule PgRest.Request do
       `:commit_allow_override` honors it.
     * `:max_body_bytes` - body size limit (default `8_000_000`); larger bodies are
       a 413.
-    * `:rpc_body` - for a `POST /rpc/<fn>`: `:json` reads an empty body as `{}` (a call
-      without arguments); `:raw` keeps a non-JSON body (`text/plain`, `text/xml`,
+    * `:rpc_body` - for a `POST /rpc/<fn>`: `:form` is `:raw` for a form body whose fields are
+      also decoded once into `form` (it needs the raw bytes: a form `Plug.Parsers` already
+      decoded leaves `form` `nil`); `:json` reads an empty body as `{}` (a call
+      without arguments); `:raw` keeps a non-JSON body (a form, `text/plain`, `text/xml`,
       `application/octet-stream`) undecoded in `raw_body`, with `body` `nil`. Such a body
       needs the raw bytes (`PgRest.BodyReader`, or no `Plug.Parsers` for it).
 
@@ -63,6 +65,7 @@ defmodule PgRest.Request do
     :range,
     :body,
     :raw_body,
+    :form,
     :conn,
     :schema,
     :db_role,
@@ -83,6 +86,7 @@ defmodule PgRest.Request do
           range: Range.t(),
           body: term(),
           raw_body: binary() | nil,
+          form: [{String.t(), String.t()}] | nil,
           conn: Plug.Conn.t(),
           schema: String.t() | nil,
           profile_negotiated?: boolean(),
@@ -103,7 +107,8 @@ defmodule PgRest.Request do
 
     with {:ok, params} <- QueryString.parse(conn.query_string),
          {:ok, range} <- Range.from(conn.method, conn.req_headers, params),
-         {:ok, body, raw_body, conn} <- read_body(conn, opts) do
+         {:ok, body, raw_body, conn} <- read_body(conn, opts),
+         {:ok, form} <- form(raw_body, opts) do
       request = %__MODULE__{
         method: conn.method,
         path: conn.path_info,
@@ -113,6 +118,7 @@ defmodule PgRest.Request do
         range: range,
         body: body,
         raw_body: raw_body,
+        form: form,
         conn: conn,
         schema: schema,
         profile_negotiated?: negotiated?
@@ -183,6 +189,19 @@ defmodule PgRest.Request do
   defp apply_tx_end(prefer, :commit_allow_override), do: prefer
   defp apply_tx_end(prefer, :commit), do: %{prefer | tx: nil}
 
+  # A form RPC body's fields in order, repeats kept (PostgREST's `parseSimpleQuery`: split on
+  # `&` only, `+` a space); a field without `=` is empty. Malformed escapes are a 400.
+  defp form(raw, opts) when is_binary(raw) do
+    if Access.get(opts, :rpc_body) == :form do
+      with {:ok, pairs} <- QueryString.parse_form(raw),
+           do: {:ok, for({key, value} <- pairs, do: {key, value || ""})}
+    else
+      {:ok, nil}
+    end
+  end
+
+  defp form(_raw, _opts), do: {:ok, nil}
+
   defp read_body(conn, opts) do
     max = Access.get(opts, :max_body_bytes) || Options.default(:max_body_bytes)
     limits = %{max: max, rpc: Access.get(opts, :rpc_body)}
@@ -218,7 +237,7 @@ defmodule PgRest.Request do
     do: {:error, Error.body_too_large()}
 
   # An RPC body that is not JSON goes to the function as is.
-  defp from_raw(conn, raw, %{rpc: :raw}), do: {:ok, nil, raw, conn}
+  defp from_raw(conn, raw, %{rpc: rpc}) when rpc in [:raw, :form], do: {:ok, nil, raw, conn}
 
   # An empty RPC body calls the function without arguments, as PostgREST does.
   defp from_raw(%{method: "POST"} = conn, "", %{rpc: :json}), do: {:ok, %{}, "{}", conn}

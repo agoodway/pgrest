@@ -17,6 +17,11 @@ defmodule PgRest.Options do
     plan_enabled: false,
     rls: nil,
     extra_search_path: ["public"],
+    hoisted_tx_settings: [
+      "statement_timeout",
+      "plan_filter.statement_cost_limit",
+      "default_transaction_isolation"
+    ],
     anonymous?: &PgRest.Auth.default_anonymous?/2
   ]
 

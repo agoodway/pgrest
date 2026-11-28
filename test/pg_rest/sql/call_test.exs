@@ -129,17 +129,18 @@ defmodule PgRest.SQL.CallTest do
       assert Builder.param_count(builder) == 2
     end
 
-    test "numbers the call WITH ORDINALITY and exposes it as pgrst_ordinality" do
+    # PostgREST's callPlanToQuery (Query/QueryBuilder.hs) never numbers the call: Postgres
+    # cannot inline a function scan WITH ORDINALITY, so the function would run to completion.
+    test "calls the function unnumbered, as PostgREST does, so Postgres can inline it" do
       query = where(ScopedProject, [p], p.client_id == ^1)
 
       for args <- [{:direct, %{"id" => "1"}}, {:json, ~s({"id":1}), ["id"]}] do
         {sql, _params, _builder} = compile(getproject(), args, {ScopedProject, query})
 
-        assert sql =~ ~s|"test"."getproject"(| and sql =~ ") WITH ORDINALITY pgrst_call"
-
-        assert sql =~
-                 ~s|pgrst_call."client_id" AS "client_id", | <>
-                   "pgrst_call.ordinality AS pgrst_ordinality FROM "
+        assert sql =~ ~s|"test"."getproject"(| and sql =~ ") pgrst_call WHERE EXISTS"
+        refute sql =~ "ORDINALITY"
+        refute sql =~ "ordinality"
+        assert sql =~ ~s|pgrst_call."client_id" AS "client_id" FROM |
       end
     end
 

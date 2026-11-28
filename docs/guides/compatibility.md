@@ -100,3 +100,16 @@ Everything else is compared against the pinned PostgREST by the differential sui
 - Custom RAISE `status_text` is validated but the HTTP reason phrase comes from the host server; PostgREST sends the supplied phrase. See `PgRest.Error.Translate`.
 - GeoJSON in ordinary JSON: PgRest has no rendering option for it. A `geometry` column is GeoJSON in plain JSON, a `geography` column is hex EWKB, and `?select=col::geometry` (or a `security_invoker` cast view) returns GeoJSON for a `geography` column at the root, in embeds and in spreads, all as PostgREST does. The cast needs PostGIS on the request `search_path` (`extra_search_path`). See the [PostGIS guide](postgis.md).
 - PostGIS spatial filter operators are not supported (PostgREST has none either); use RPC functions. See the [PostGIS guide](postgis.md#not-yet-supported).
+- `hoisted_tx_settings` names match a function's `SET` clause names exactly; PostgREST's `db-hoisted-tx-settings` entries are regular expressions matched against `name=value`. A function's `default_transaction_isolation` is the call's isolation level whether or not the list names it, as in PostgREST, and is not also set as a transaction setting. Declared `PgRest.Function`s carry no settings. See `PgRest.Plug`.
+- An RPC `POST` with a `text/csv` body is a 400 `PGRST102` (`Content-Type not acceptable: text/csv`); PostgREST reads the CSV rows as JSON objects. PgRest has no CSV body reader for writes either.
+- An RPC `POST` with `application/x-www-form-urlencoded` needs the raw body (`PgRest.BodyReader`) so repeated fields keep their order; a form `Plug.Parsers` already decoded is a 400 `PGRST102`.
+
+## Follow-ups
+
+Upstream RPC features PgRest does not implement yet:
+
+- **Computed fields**: functions taking a table's row type, exposed as virtual readable, filterable and orderable columns of that table (`select=*,full_name`). Needs introspection of single row-type-argument functions into the resource's column infos and `"fn"(alias)` in the select, where and order builders. See PostgREST's `docs/references/api/computed_fields.rst`.
+- **Computed relationships**: functions taking a row type and returning a table (or `SETOF`), used as embeds. Needs the schema graph fed from introspected functions. See PostgREST's `docs/references/api/resource_embedding.rst`.
+- **Custom media handlers**: domains named after a media type (`"text/plain"`, `"application/octet-stream"`, `"image/png"`) and handler aggregates, which PostgREST uses to answer `Accept` types beyond JSON and CSV. PgRest answers 406 `PGRST107`. A first step is a scalar return of a media-type-named domain, negotiated in `PgRest.Negotiate`.
+- **CSV request bodies** for RPC and writes (see above).
+- **Extension functions**: introspection never exposes extension-owned functions (PostGIS, `pg_trgm` and the like), where PostgREST exposes any function with `EXECUTE` in an exposed schema. Wrap one in an application function to call it over RPC.

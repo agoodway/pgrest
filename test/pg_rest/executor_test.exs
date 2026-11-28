@@ -44,6 +44,90 @@ defmodule PgRest.ExecutorTest do
     end
   end
 
+  describe "config/3 hoisted function settings" do
+    alias PgRest.{Function, Plan}
+
+    defp hoisted_config(settings, extra \\ []) do
+      function = %Function{
+        schema: "test",
+        name: "f",
+        params: [],
+        returns: %Function.Return{kind: :void, type: "void"},
+        volatility: :stable,
+        settings: settings
+      }
+
+      plan = %Plan.Read{
+        source: {:call, %Plan.Call{function: function, args: {:direct, %{}}, read_only?: true}}
+      }
+
+      Executor.config(PgRest.Plug.init([repo: Repo] ++ extra), plan, %Prefer{})
+    end
+
+    test "only the settings the allowlist names are bound, in order" do
+      config =
+        hoisted_config([{"work_mem", "1MB"}, {"other.setting", "x"}],
+          hoisted_tx_settings: ["other.setting"]
+        )
+
+      assert config.function_settings == [{"other.setting", "x"}]
+
+      assert hoisted_config([{"work_mem", "1MB"}], hoisted_tx_settings: []).function_settings ==
+               []
+    end
+
+    test "the isolation level is the function's whether or not the allowlist names it" do
+      for allowlist <- [[], ["default_transaction_isolation"]] do
+        config =
+          hoisted_config([{"default_transaction_isolation", "repeatable read"}],
+            hoisted_tx_settings: allowlist
+          )
+
+        assert config.isolation == "repeatable read"
+        assert config.function_settings == []
+      end
+    end
+
+    test "the isolation level accepts any case and quotes" do
+      config = hoisted_config([{"default_transaction_isolation", "'SERIALIZABLE'"}])
+      assert config.isolation == "serializable"
+    end
+
+    # PostgREST falls back to the default level for a value it does not know.
+    test "an invalid isolation level is dropped without error" do
+      config = hoisted_config([{"default_transaction_isolation", "chaotic"}])
+      assert config.isolation == nil
+      assert config.function_settings == []
+    end
+
+    test "a statement_timeout PgRest can parse replaces the plug's, any other is bound" do
+      config = hoisted_config([{"statement_timeout", "2s"}], statement_timeout: "100ms")
+      assert config.statement_timeout == "2s"
+      assert config.function_settings == []
+      assert Executor.repo_opts("SELECT 1", config)[:timeout] == 3_000
+
+      config = hoisted_config([{"statement_timeout", "soon"}], statement_timeout: "100ms")
+      assert config.statement_timeout == "100ms"
+      assert config.function_settings == [{"statement_timeout", "soon"}]
+
+      assert hoisted_config([{"statement_timeout", "2s"}], hoisted_tx_settings: []).statement_timeout ==
+               nil
+    end
+
+    test "a non-call plan carries no function settings" do
+      {:ok, request} = PgRest.Request.from_conn(Plug.Test.conn("GET", "/geo_places"), [])
+
+      {:ok, plan} =
+        PgRest.Planner.plan_read(request, Resources.GeoPlaces, %{
+          repo: Repo,
+          graph: PgRest.Registry.graph()
+        })
+
+      config = Executor.config(PgRest.Plug.init(repo: Repo), plan, %Prefer{})
+      assert {config.isolation, config.function_settings} == {nil, []}
+    end
+  end
+
   describe "repo_opts/2" do
     test "merges log, telemetry options and the timeout" do
       assert [log: false, telemetry_options: [pgrest: true]] =

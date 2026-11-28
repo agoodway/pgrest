@@ -45,6 +45,10 @@ defmodule PgRest.Function do
 
   Each overload is its own module. A declared function replaces an introspected one with the
   same schema, name and parameter names.
+
+  `settings` are the `{name, value}` pairs of the function's `SET` clauses (`pg_proc.proconfig`),
+  read by introspection; the plug hoists those named in its `:hoisted_tx_settings` to the call
+  transaction. A declared function has none.
   """
 
   alias PgRest.Function.{Param, Return}
@@ -58,6 +62,7 @@ defmodule PgRest.Function do
     :returns,
     :volatility,
     result_scope: :stored_rows,
+    settings: [],
     module: nil
   ]
 
@@ -71,6 +76,7 @@ defmodule PgRest.Function do
           returns: Return.t(),
           volatility: volatility(),
           result_scope: result_scope(),
+          settings: [{String.t(), String.t()}],
           module: module() | nil
         }
 

@@ -6,6 +6,8 @@ defmodule PgRest.RPCTest do
 
   alias PgRest.Compat.{Functions, Repo, Resources, SupabaseRepo}
   alias PgRest.Compat.Supabase.Resources, as: SupabaseResources
+  alias PgRest.Function.{Param, Return}
+  alias PgRest.RPC.Args
   alias PgRest.Test.SQLResources.Where, as: ScopedProject
   alias PgRest.Test.TelemetryProbe
 
@@ -34,6 +36,29 @@ defmodule PgRest.RPCTest do
     @impl PgRest.Authorization
     def authorize(_conn, Resources.Clients, :read, _ctx), do: {:error, "no"}
     def authorize(_conn, _target, _op, _ctx), do: :ok
+  end
+
+  defmodule EmbedScopedProject do
+    @moduledoc false
+    # `test.projects` scoped by client, with a to-one (`clients`) and a to-many (`tasks`)
+    # embed, for the row order of a scoped call through embeds.
+    use Ecto.Schema
+
+    use PgRest.Resource,
+      relationships: [client: [constraint: "client"], tasks: [constraint: "project"]]
+
+    import Ecto.Query
+
+    @primary_key {:id, :integer, autogenerate: false}
+    @schema_prefix "test"
+    schema "projects" do
+      field(:name, :string)
+      belongs_to(:client, Resources.Clients, type: :integer)
+      has_many(:tasks, Resources.Tasks, foreign_key: :project_id)
+    end
+
+    @impl PgRest.Resource
+    def scope(query, ctx), do: where(query, [r], r.client_id == ^ctx.client_id)
   end
 
   defmodule ClientScopedProject do
@@ -66,13 +91,15 @@ defmodule PgRest.RPCTest do
   end
 
   @scoped_registry __MODULE__.Scoped
+  @embed_registry __MODULE__.Embed
   @admin_registry __MODULE__.Admin
   @compat_registry __MODULE__.Compat
   @supabase_registry __MODULE__.Supabase
 
   setup do
     scoped_functions =
-      ~w(scoped_projects fabricated_projects reowned_projects ranked_projects make_project)
+      ~w(scoped_projects fabricated_projects reowned_projects ranked_projects make_project
+           domain_projects)
 
     capture_log(fn ->
       start_supervised!(
@@ -82,6 +109,14 @@ defmodule PgRest.RPCTest do
          introspect: [repo: Repo, only: scoped_functions],
          function_opts: %{{"test", "make_project"} => [result_scope: :none]}},
         id: :scoped
+      )
+
+      start_supervised!(
+        {PgRest.Registry,
+         name: @embed_registry,
+         modules: [EmbedScopedProject, Resources.Clients, Resources.Tasks],
+         introspect: [repo: Repo, only: ["ranked_projects"]]},
+        id: :embed
       )
 
       start_supervised!(
@@ -115,17 +150,20 @@ defmodule PgRest.RPCTest do
     :ok
   end
 
+  # A request body defaults to JSON; a `content-type` header replaces that, and one whose value
+  # is `nil` sends none.
   defp call(method, path, opts \\ [], body \\ nil, headers \\ []) do
-    conn =
-      method
-      |> Plug.Test.conn(path, encode(body))
-      |> then(fn conn ->
-        if body,
-          do: Plug.Conn.put_req_header(conn, "content-type", "application/json"),
-          else: conn
-      end)
+    conn = Plug.Test.conn(method, path, encode(body))
 
-    conn = Enum.reduce(headers, conn, fn {k, v}, c -> Plug.Conn.put_req_header(c, k, v) end)
+    headers =
+      if body && not List.keymember?(headers, "content-type", 0),
+        do: [{"content-type", "application/json"} | headers],
+        else: headers
+
+    conn =
+      for {k, v} <- headers, v != nil, reduce: conn do
+        conn -> Plug.Conn.put_req_header(conn, k, v)
+      end
 
     opts =
       Keyword.merge(
@@ -134,6 +172,35 @@ defmodule PgRest.RPCTest do
       )
 
     PgRest.Plug.call(conn, PgRest.Plug.init(opts))
+  end
+
+  defp parsed(body, opts) do
+    parsers =
+      Plug.Parsers.init(
+        parsers: [:json],
+        pass: ["*/*"],
+        json_decoder: Jason,
+        body_reader: {PgRest.BodyReader, :read_body, []}
+      )
+
+    "POST"
+    |> Plug.Test.conn("/rpc/add_them", body)
+    |> Plug.Conn.put_req_header("content-type", "application/json")
+    |> Plug.Parsers.call(parsers)
+    |> PgRest.Plug.call(PgRest.Plug.init([repo: Repo, registry: @compat_registry] ++ opts))
+  end
+
+  # Idempotent: a crashed run leaves the decoy behind.
+  defp drop_cross! do
+    Repo.query!("DROP SCHEMA IF EXISTS rpc_cross CASCADE")
+    Repo.query!("DROP TABLE IF EXISTS public.clients")
+  end
+
+  defp callcounter_value do
+    %{rows: [[value, called?]]} =
+      Repo.query!("SELECT last_value, is_called FROM test.callcounter_count")
+
+    if called?, do: value, else: value - 1
   end
 
   defp encode(nil), do: nil
@@ -219,19 +286,35 @@ defmodule PgRest.RPCTest do
       assert unsorted_ids(call("GET", "/rpc/ranked_projects?order=id.asc&limit=1", opts)) == [1]
     end
 
-    test "the call is numbered WITH ORDINALITY and ordered by it only without an order" do
+    test "the call is unnumbered and ordered only by an explicit order, as in PostgREST" do
       TelemetryProbe.attach([:pgrest, :query, :start])
       opts = scoped(@scoped_registry, %{client_id: 1})
 
       call("GET", "/rpc/ranked_projects", opts)
       [unordered] = Enum.filter(statements(), &(&1 =~ "ranked_projects"))
-      assert unordered =~ ~s|"test"."ranked_projects"() WITH ORDINALITY pgrst_call|
-      assert unordered =~ ~s|FROM pgrst_rpc AS "pgrst_t0" ORDER BY "pgrst_t0"."pgrst_ordinality")|
+      assert unordered =~ ~s|"test"."ranked_projects"() pgrst_call WHERE EXISTS|
+      refute unordered =~ "ORDINALITY"
+      refute unordered =~ "ordinality"
+      refute unordered =~ ~s|FROM pgrst_rpc AS "pgrst_t0" ORDER BY|
 
       call("GET", "/rpc/ranked_projects?order=id.asc", opts)
       [ordered] = Enum.filter(statements(), &(&1 =~ "ranked_projects"))
       assert ordered =~ ~s|ORDER BY "pgrst_t0"."id" ASC|
-      refute ordered =~ ~s|."pgrst_ordinality"|
+    end
+
+    test "the function's order survives filters, limit, offset and embeds" do
+      opts = scoped(@embed_registry, %{client_id: 1})
+
+      for {path, expected} <- [
+            {"/rpc/ranked_projects?id=gt.0", [2, 1]},
+            {"/rpc/ranked_projects?id=gt.0&limit=1", [2]},
+            {"/rpc/ranked_projects?id=gt.0&limit=1&offset=1", [1]},
+            {"/rpc/ranked_projects?select=id,client(id)", [2, 1]},
+            {"/rpc/ranked_projects?select=id,client(id),tasks(id)&limit=1&offset=1", [1]},
+            {"/rpc/ranked_projects?select=id,tasks(id)&id=gt.0&limit=2", [2, 1]}
+          ] do
+        assert unsorted_ids(call("GET", path, opts)) == expected, path
+      end
     end
 
     test "the ordinality never reaches the response" do
@@ -266,17 +349,22 @@ defmodule PgRest.RPCTest do
       assert csv.resp_body == ~s(id,name,client_id\n2,"Windows 10",1\n1,"Windows 7",1)
     end
 
-    test "the planner reads the ordinality order from the function scan, without a sort" do
-      opts = [plan_enabled: true] ++ scoped(@scoped_registry, %{client_id: 1})
+    # PostgREST's PlanSpec "function inlining": an inlinable LANGUAGE sql function never
+    # appears in the plan. Here it must also inline under the stored-rows probe, a filter
+    # and a limit, so the function does not run to completion.
+    test "an inlinable function is inlined under the stored-rows probe, filters and limit" do
+      opts = [plan_enabled: true] ++ scoped(@embed_registry, %{client_id: 1})
 
-      plan =
-        call("GET", "/rpc/ranked_projects?limit=1", opts, nil, [
-          {"accept", "application/vnd.pgrst.plan+json"}
-        ])
+      for path <- [
+            "/rpc/ranked_projects?id=gt.0&limit=1",
+            "/rpc/ranked_projects?select=id,client(id),tasks(id)&id=gt.0&limit=1&offset=1"
+          ] do
+        plan = call("GET", path, opts, nil, [{"accept", "application/vnd.pgrst.plan+json"}])
 
-      assert plan.status == 200, plan.resp_body
-      assert plan.resp_body =~ ~s("Function Name":"ranked_projects")
-      refute plan.resp_body =~ ~s("Node Type":"Sort")
+        assert plan.status == 200, plan.resp_body
+        refute plan.resp_body =~ "ranked_projects", path
+        refute plan.resp_body =~ ~s("Node Type":"Function Scan"), path
+      end
     end
 
     test "aggregates over a scoped call are unaffected by the function's order" do
@@ -313,12 +401,6 @@ defmodule PgRest.RPCTest do
 
   describe "search_path" do
     @cross_registry __MODULE__.CrossSchema
-
-    # Idempotent: a crashed run leaves the decoy behind.
-    defp drop_cross! do
-      Repo.query!("DROP SCHEMA IF EXISTS rpc_cross CASCADE")
-      Repo.query!("DROP TABLE IF EXISTS public.clients")
-    end
 
     # A function in another schema returning `test.projects`: the scope's unprefixed `clients`
     # must still resolve in the resource's schema, never in a same-named `public` table.
@@ -450,6 +532,77 @@ defmodule PgRest.RPCTest do
       end)
     end
 
+    # PostgREST hoists a function's `SET` clauses named in db-hoisted-tx-settings (default
+    # statement_timeout, plan_filter.statement_cost_limit, default_transaction_isolation) to
+    # transaction settings (Query/PreQuery.hs `funcSettingsSql`, docs/references/transactions.rst).
+    test "a function's hoistable SET statement_timeout applies to the call" do
+      Repo.checkout(fn ->
+        TelemetryProbe.attach([:pgrest, :query, :start])
+        conn = call("GET", "/rpc/hoisted_timeout_sleep?s=2")
+        assert conn.status == 500
+        assert json(conn)["code"] == "57014"
+
+        # The function's value is the call's statement_timeout, set once.
+        assert [setup | _] =
+                 Enum.filter(statements(), &String.starts_with?(&1, "SELECT set_config"))
+
+        assert length(Regex.scan(~r/set_config\('statement_timeout'/, setup)) == 1
+
+        assert %{status: 204} = call("GET", "/rpc/hoisted_timeout_sleep?s=0.01")
+        assert %{status: 204} = call("GET", "/rpc/sleep_for?s=0.3")
+      end)
+    end
+
+    # A hoisted statement_timeout PgRest can read governs the call, so it may exceed the plug's
+    # (the client deadline follows it).
+    test "a function's hoisted statement_timeout may exceed the plug's" do
+      TelemetryProbe.attach([:pgrest, :query, :start])
+
+      assert %{status: 204} =
+               call("GET", "/rpc/hoisted_long_timeout_sleep?s=0.5", statement_timeout: "100ms")
+
+      assert [setup | _] =
+               Enum.filter(statements(), &String.starts_with?(&1, "SELECT set_config"))
+
+      assert length(Regex.scan(~r/set_config\('statement_timeout'/, setup)) == 1
+      refute setup =~ "set_config($"
+
+      conn = call("GET", "/rpc/hoisted_long_timeout_sleep?s=4", statement_timeout: "100ms")
+      assert conn.status == 500
+      assert json(conn)["code"] == "57014"
+    end
+
+    test "hoisting follows the hoisted_tx_settings allowlist" do
+      assert %{status: 204} =
+               call("GET", "/rpc/hoisted_timeout_sleep?s=0.3", hoisted_tx_settings: [])
+
+      TelemetryProbe.attach([:pgrest, :query, :start])
+      assert json(call("GET", "/rpc/unhoisted_setting")) == "1234kB"
+      assert [setup] = Enum.filter(statements(), &String.starts_with?(&1, "SELECT set_config"))
+      refute setup =~ "set_config($"
+    end
+
+    # MainTx.hs `planIsoLvl`: a function's default_transaction_isolation is the transaction's.
+    test "a function's SET default_transaction_isolation is the transaction's isolation" do
+      assert json(call("GET", "/rpc/serializable_isolation")) == "serializable"
+      assert json(call("POST", "/rpc/serializable_isolation", [], %{})) == "serializable"
+
+      # Upstream reads the function's isolation whatever db-hoisted-tx-settings names.
+      assert json(call("GET", "/rpc/serializable_isolation", hoisted_tx_settings: [])) ==
+               "serializable"
+    end
+
+    test "inside a caller's transaction the function's isolation is not set" do
+      TelemetryProbe.attach([:pgrest, :query, :start])
+
+      Repo.transaction(fn ->
+        assert json(call("GET", "/rpc/serializable_isolation")) == "read committed"
+        Repo.rollback(:done)
+      end)
+
+      refute Enum.any?(statements(), &(&1 =~ "SET TRANSACTION"))
+    end
+
     test "the setup values never reach the repo's query events or the log" do
       TelemetryProbe.attach([:pg_rest, :compat, :repo, :query])
 
@@ -493,11 +646,45 @@ defmodule PgRest.RPCTest do
     end
   end
 
-  defp callcounter_value do
-    %{rows: [[value, called?]]} =
-      Repo.query!("SELECT last_value, is_called FROM test.callcounter_count")
+  # PostgREST's RpcSpec "returns a record type" / "returns a setof record type" /
+  # "returns domain of composite type" (test/spec/Feature/Query/RpcSpec.hs).
+  describe "record and composite domain returns" do
+    test "a bare record is returned as a scalar, its fields as the object" do
+      conn = call("POST", "/rpc/returns_record", [], "")
+      assert conn.status == 200, conn.resp_body
+      assert json(conn) == %{"id" => 1, "name" => "Windows 7", "client_id" => 1}
+    end
 
-    if called?, do: value, else: value - 1
+    test "a set of records is an array of their objects" do
+      expected = [
+        %{"id" => 1, "name" => "Windows 7", "client_id" => 1},
+        %{"id" => 2, "name" => "Windows 10", "client_id" => 1}
+      ]
+
+      assert json(call("POST", "/rpc/returns_setof_record", [], "")) == expected
+
+      conn = call("POST", "/rpc/returns_setof_record_params", [], %{id: 1, name: "Windows%"})
+      assert json(conn) == expected
+      assert json(call("GET", "/rpc/returns_setof_record")) == expected
+    end
+
+    test "a domain over a table's row type is that table, so its scope applies" do
+      opts = scoped(@scoped_registry, %{client_id: 1})
+      conn = call("GET", "/rpc/domain_projects?select=id,name&order=id", opts)
+      assert conn.status == 200, conn.resp_body
+      assert ids(conn) == [1, 2]
+
+      # Without the scope the function reads every project.
+      assert length(json(call("GET", "/rpc/domain_projects"))) > 2
+    end
+
+    test "a domain over a composite is the composite, with its columns selectable" do
+      assert json(call("POST", "/rpc/ret_composite_domain", [], %{})) == %{"x" => 10, "y" => 5}
+
+      conn = call("GET", "/rpc/ret_setof_composite_domain?select=y&x=gt.1&order=x.desc")
+      assert conn.status == 200, conn.resp_body
+      assert json(conn) == [%{"y" => 6}, %{"y" => 4}]
+    end
   end
 
   describe "arguments" do
@@ -545,23 +732,176 @@ defmodule PgRest.RPCTest do
     end
   end
 
-  describe "body" do
-    defp parsed(body, opts) do
-      parsers =
-        Plug.Parsers.init(
-          parsers: [:json],
-          pass: ["*/*"],
-          json_decoder: Jason,
-          body_reader: {PgRest.BodyReader, :read_body, []}
-        )
+  # PostgREST's ApiRequest/Payload.hs `getPayload` for a routine invocation, and RpcSpec
+  # (test/spec/Feature/Query/RpcSpec.hs) "html form", "unnamed text/xml/bytea" cases.
+  describe "body media types" do
+    @form {"content-type", "application/x-www-form-urlencoded"}
 
-      "POST"
-      |> Plug.Test.conn("/rpc/add_them", body)
-      |> Plug.Conn.put_req_header("content-type", "application/json")
-      |> Plug.Parsers.call(parsers)
-      |> PgRest.Plug.call(PgRest.Plug.init([repo: Repo, registry: @compat_registry] ++ opts))
+    test "a form body passes its fields as arguments, like a query string" do
+      assert json(call("POST", "/rpc/add_them", [], "a=1&b=2", [@form])) == 3
+
+      assert json(call("POST", "/rpc/sayhello", [], "name=ignored&name=world", [@form])) ==
+               "Hello, world"
+
+      assert json(call("POST", "/rpc/sayhello", [], "name=hello+there%21", [@form])) ==
+               "Hello, hello there!"
     end
 
+    test "a form body's repeated field fills a variadic parameter" do
+      assert json(call("POST", "/rpc/variadic_param", [], "", [@form])) == []
+      assert json(call("POST", "/rpc/variadic_param", [], "v=hi", [@form])) == ["hi"]
+
+      assert json(call("POST", "/rpc/variadic_param", [], "v=hi&v=there", [@form])) == [
+               "hi",
+               "there"
+             ]
+    end
+
+    test "a form body resolves overloads by its field names; query parameters filter" do
+      conn = call("POST", "/rpc/getallprojects?id=lt.3&order=id.desc", [], "", [@form])
+      assert unsorted_ids(conn) == [2, 1]
+
+      conn = call("POST", "/rpc/add_them", [], "a=1", [@form])
+      assert conn.status == 404
+      assert json(conn)["code"] == "PGRST202"
+    end
+
+    test "a form body is split on & only and decoded like PostgREST's parseSimpleQuery" do
+      assert json(call("POST", "/rpc/sayhello", [], "name=a;b", [@form])) == "Hello, a;b"
+      assert json(call("POST", "/rpc/sayhello", [], "name=a%26b", [@form])) == "Hello, a&b"
+    end
+
+    test "a malformed percent-encoding in a form body is the query string's 400" do
+      for body <- ["name=%zz", "name=%", "name=%ff"] do
+        conn = call("POST", "/rpc/sayhello", [], body, [@form])
+        assert conn.status == 400, body
+        assert json(conn)["code"] == "PGRST100"
+      end
+    end
+
+    test "the request's decoded form fields are the arguments, repeats kept in order" do
+      conn =
+        "POST"
+        |> Plug.Test.conn("/rpc/add_them")
+        |> Plug.Conn.put_req_header("content-type", elem(@form, 1))
+
+      request = %PgRest.Request{
+        method: "POST",
+        params: [],
+        form: [{"a", "1"}, {"b", "2"}, {"a", "3"}],
+        conn: conn
+      }
+
+      function = %PgRest.Function{
+        schema: "test",
+        name: "add_them",
+        returns: %Return{kind: :scalar, type: "integer"},
+        volatility: :immutable,
+        params: [
+          %Param{name: "a", type: "integer"},
+          %Param{name: "b", type: "integer"}
+        ]
+      }
+
+      assert {["a", "b"], []} = Args.split(request, {:post, :form})
+      assert {:direct, %{"a" => "3", "b" => "2"}} = Args.call_args(request, function)
+    end
+
+    # Plug.Parsers' decoded map loses the order and repeats of the fields, so a form needs the
+    # raw body (PgRest.BodyReader); without it the request is a 400, not another overload.
+    test "a form already decoded by Plug.Parsers is a 400 PGRST102" do
+      parsers = Plug.Parsers.init(parsers: [:urlencoded])
+
+      conn =
+        "POST"
+        |> Plug.Test.conn("/rpc/add_them", "a=1&b=2")
+        |> Plug.Conn.put_req_header("content-type", elem(@form, 1))
+        |> Plug.Parsers.call(parsers)
+        |> PgRest.Plug.call(PgRest.Plug.init(repo: Repo, registry: @compat_registry))
+
+      assert conn.status == 400
+      assert json(conn)["code"] == "PGRST102"
+    end
+
+    test "the Content-Type is matched case-insensitively and checked after the query string" do
+      upper = [{"content-type", "Application/X-WWW-Form-Urlencoded"}]
+      assert json(call("POST", "/rpc/add_them", [], "a=1&b=2", upper)) == 3
+
+      # A bad query parameter is reported before an unsupported body type, as in PostgREST.
+      conn = call("POST", "/rpc/add_them?a=%zz", [], "a=1", [{"content-type", "image/png"}])
+      assert conn.status == 400
+      assert json(conn)["code"] == "PGRST100"
+    end
+
+    test "an unsupported Content-Type is a 400 PGRST102" do
+      for type <- ["application/xml", "image/png", "text/csv"] do
+        conn = call("POST", "/rpc/add_them", [], "a=1", [{"content-type", type}])
+        assert conn.status == 400, type
+        assert json(conn)["code"] == "PGRST102"
+        assert json(conn)["message"] == "Content-Type not acceptable: #{type}"
+      end
+    end
+
+    test "a JSON body with or without a charset, or no Content-Type, is JSON" do
+      body = ~s({"a":1,"b":2})
+      charset = [{"content-type", "application/json; charset=utf-8"}]
+      assert json(call("POST", "/rpc/add_them", [], body, charset)) == 3
+      assert json(call("POST", "/rpc/add_them", [], body, [{"content-type", nil}])) == 3
+    end
+
+    test "a text, xml or binary body reaches the single unnamed parameter of its type" do
+      post = fn path, type, body -> call("POST", path, [], body, [{"content-type", type}]) end
+
+      assert json(post.("/rpc/unnamed_text_param", "text/plain", "unnamed text")) ==
+               "unnamed text"
+
+      assert json(post.("/rpc/unnamed_xml_param", "text/xml", "<a>x</a>")) == "<a>x</a>"
+
+      assert json(post.("/rpc/unnamed_bytea_param", "application/octet-stream", <<1, 2, 255>>)) ==
+               "\\x0102ff"
+    end
+  end
+
+  describe "request options" do
+    test "max_limit (db-max-rows) caps an RPC's rows" do
+      conn = call("GET", "/rpc/getallprojects?order=id", max_limit: 2)
+      assert ids(conn) == [1, 2]
+      assert Plug.Conn.get_resp_header(conn, "content-range") == ["0-1/*"]
+
+      conn = call("GET", "/rpc/getallprojects?order=id&limit=1", max_limit: 2)
+      assert ids(conn) == [1]
+    end
+
+    test "Prefer: return=minimal does not change an RPC's response" do
+      conn = call("POST", "/rpc/add_them", [], %{a: 1, b: 2}, [{"prefer", "return=minimal"}])
+      assert conn.status == 200
+      assert json(conn) == 3
+    end
+
+    test "a POST's Content-Profile picks the function's schema" do
+      TelemetryProbe.attach([:pgrest, :query, :start])
+      supabase = [repo: SupabaseRepo, registry: @supabase_registry]
+
+      conn =
+        call("POST", "/rpc/get_status", supabase, %{name_param: "nobody"}, [
+          {"content-profile", "personal"}
+        ])
+
+      assert conn.status == 200, conn.resp_body
+      assert Plug.Conn.get_resp_header(conn, "content-profile") == ["personal"]
+      assert Enum.any?(statements(), &(&1 =~ ~s|"personal"."get_status"(|))
+
+      conn =
+        call("POST", "/rpc/get_status", supabase, %{name_param: "nobody"}, [
+          {"content-profile", "nope"}
+        ])
+
+      assert conn.status == 406
+      assert json(conn)["code"] == "PGRST106"
+    end
+  end
+
+  describe "body" do
     test "the cached raw body is the argument source" do
       conn = parsed(~s({"a":1,"b":2}), [])
       assert conn.status == 200

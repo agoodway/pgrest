@@ -27,7 +27,7 @@ every upstream test has an identical local test.
 ## Deferred beyond 0.2
 
 - Computed columns/fields and computed relationships: require the future function/relationship adapter (QuerySpec, ComputedRelsSpec).
-- CSV and form-urlencoded request bodies: request parsers are outside 0.2; response CSV is covered.
+- CSV request bodies: request parsers are outside 0.2; response CSV is covered.
 - Raw unnamed text/xml/bytea RPC parameters and bulk RPC arrays: no general raw/bulk request API in 0.2; existing unsupported-resolution cases remain covered.
 - OpenAPI root: future schema-document generation (OpenApi specs).
 - Proxy-Status and client-error-verbosity: not implemented response/configuration contracts (ErrorSpec).

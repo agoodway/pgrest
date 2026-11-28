@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0 (2026-11-28)
+
+### Breaking
+
+- Scoped RPC calls (`result_scope: :stored_rows`) without `order=` now follow the function's own order on a best-effort basis, as in PostgREST: the call is no longer read `WITH ORDINALITY` and the read adds no `ORDER BY` of its own. Postgres guarantees an order only for an explicit `ORDER BY` of the outer query, so migrate any caller that relies on a page order by sending `order=` on a rank column the function returns. In return, Postgres can inline the function: when it is `STABLE` or `IMMUTABLE`, set-returning, `LANGUAGE sql`, not `STRICT`, not `SECURITY DEFINER`, free of `SET` clauses and a single `SELECT`, the request's filters are pushed into its body and a `limit` can stop its scan early, where a numbered function scan always ran to completion first. The stored-rows probe is unchanged (its `EXISTS (... OFFSET 0)` stays a correlated filter that cannot reorder rows). A row type with a column named `ordinality` no longer needs `result_scope: :none`. See `docs/guides/rpc.md` ("Row order and function inlining").
+- An RPC `POST` whose `Content-Type` is not JSON, a form, `text/plain`, `text/xml` or `application/octet-stream` is now a 400 `PGRST102` `Content-Type not acceptable: <type>`, as in PostgREST, instead of being parsed as JSON. A missing Content-Type is still JSON. `text/csv` bodies are not read yet (see `docs/guides/compatibility.md`).
+
+### Added
+
+- RPC `POST` with `application/x-www-form-urlencoded`: the fields are the arguments, as a query string's are (repeats fill a `VARIADIC` parameter), as PostgREST does. A form needs the raw body (`PgRest.BodyReader`); one `Plug.Parsers` already decoded is a 400 `PGRST102`.
+- Hoisted function settings: an introspected function's `SET` clauses named in the new plug option `hoisted_tx_settings` (PostgREST's `db-hoisted-tx-settings`, same default) apply to the call transaction, a function's `default_transaction_isolation` is its isolation level (whether or not listed, as in PostgREST), and a hoisted `statement_timeout` replaces the plug's, so it may be longer. `PgRest.Function` gains `settings` (`pg_proc.proconfig`).
+
+### Fixed
+
+- A function returning a bare `record` or `SETOF record` failed with `42601` ("a column definition list is required"). It is now a scalar return, answered with each record's JSON object, as in PostgREST.
+- A function returning a domain over a composite type was a scalar without columns; it now reads as that composite, so `select=` and filters on its columns work, as in PostgREST.
+
 ## 0.3.0 (2026-11-22)
 
 ### Added

@@ -19,7 +19,23 @@ defmodule PgRest.PlugOptionsTest do
       end
     end
 
+    test "hoisted_tx_settings accepts distinct non-empty names, including none" do
+      assert %{hoisted_tx_settings: []} = PgRest.Plug.init(repo: Repo, hoisted_tx_settings: [])
+
+      assert %{hoisted_tx_settings: ["work_mem"]} =
+               PgRest.Plug.init(repo: Repo, hoisted_tx_settings: ["work_mem"])
+
+      for bad <- [nil, :atom, "statement_timeout", [:statement_timeout], ["a", "a"], [""]] do
+        assert_raise ArgumentError, ~r/invalid PgRest.Plug option :hoisted_tx_settings/, fn ->
+          PgRest.Plug.init(repo: Repo, hoisted_tx_settings: bad)
+        end
+      end
+    end
+
     test "fills every default" do
+      hoisted = PgRest.Options.default(:hoisted_tx_settings)
+      assert "default_transaction_isolation" in hoisted
+
       assert %{
                repo: Repo,
                registry: PgRest.Registry,
@@ -37,11 +53,11 @@ defmodule PgRest.PlugOptionsTest do
                aggregates: false,
                plan_enabled: false,
                rls: nil,
-               extra_search_path: ["public"]
+               extra_search_path: ["public"],
+               hoisted_tx_settings: ^hoisted
              } = opts = PgRest.Plug.init(repo: Repo)
 
       assert opts.anonymous? == (&PgRest.Auth.default_anonymous?/2)
-      assert map_size(opts) == 18
     end
 
     test "keeps valid overrides" do

@@ -82,6 +82,47 @@ defmodule PgRest.Function.IntrospectTest do
              ] = by_name(functions, "getitemrange")
     end
 
+    # PostgREST's allFunctions (SchemaCache.hs): a return is composite only for a composite
+    # base type (`typtype = 'c'` after unwrapping domains) or OUT/INOUT/TABLE parameters.
+    test "a bare record is a scalar; a domain over a composite is that composite", %{
+      functions: functions
+    } do
+      assert [%Function{returns: %Return{kind: :scalar, set?: false, type: "record"}}] =
+               by_name(functions, "returns_record")
+
+      assert [%Function{returns: %Return{kind: :scalar, set?: true, type: "record"}}] =
+               by_name(functions, "returns_setof_record")
+
+      for {name, set?} <- [{"ret_composite_domain", false}, {"ret_setof_composite_domain", true}] do
+        assert [%Function{returns: %Return{} = return}] = by_name(functions, name)
+        assert return.kind == :composite
+        assert return.set? == set?
+        assert return.type == "test.composite_domain"
+        assert return.columns == [{"x", "integer"}, {"y", "integer"}]
+      end
+    end
+
+    # The base_types CTE reaches through a domain over a table's row type: the function reads as
+    # that table, so the registered resource's scope applies to its rows.
+    test "a domain over a table's row type is that table's resource", %{functions: functions} do
+      assert [%Function{returns: %Return{} = return}] = by_name(functions, "domain_projects")
+      assert return.kind == :composite
+      assert return.set? == true
+      assert return.type == "test.project_domain"
+      assert return.resource == Resources.Projects
+      assert Enum.map(return.columns, &elem(&1, 0)) == ["id", "name", "client_id"]
+    end
+
+    test "a function's SET clauses are its settings", %{functions: functions} do
+      assert [%Function{settings: [{"statement_timeout", "100ms"}]}] =
+               by_name(functions, "hoisted_timeout_sleep")
+
+      assert [%Function{settings: [{"work_mem", "1234kB"}]}] =
+               by_name(functions, "unhoisted_setting")
+
+      assert [%Function{settings: []}] = by_name(functions, "add_them")
+    end
+
     test "variadic_param: the last param is variadic and optional", %{functions: functions} do
       assert [%Function{params: [%Param{name: "v", type: "text[]"} = v]}] =
                by_name(functions, "variadic_param")
