@@ -28,7 +28,13 @@
     path: "/projects?select=id,clients!nope(id)"
   },
   %{id: "embed_errors/no-relationship-unrelated-table", path: "/clients?select=id,tasks(id)"},
-  %{id: "embed_errors/no-relationship-leaf-table", path: "/items?select=id,nope(id)"},
+  # PostgREST can suggest either equally close source table for this leaf.
+  %{
+    id: "embed_errors/no-relationship-leaf-table",
+    path: "/items?select=id,nope(id)",
+    compare:
+      {:error_hints, Enum.map(~w(files users), &"Perhaps you meant '#{&1}' instead of 'items'.")}
+  },
   # Direct and junction paths to the same table (PGRST201), and the hints that resolve it.
   %{id: "embed_errors/ambiguous-direct-and-junction", path: "/ambig_a?select=id,ambig_b(id)"},
   %{

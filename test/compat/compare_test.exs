@@ -15,6 +15,17 @@ defmodule PgRest.Compat.CompareTest do
     assert diff(resp(~s([{"a":1}])), resp(~s([{"a":1}]))) == :ok
   end
 
+  test "tied error hints must be listed and all other error fields must match" do
+    opts = [compare: {:error_hints, ["a", "b"]}]
+    response = fn hint, code -> resp(Jason.encode!(%{hint: hint, code: code}), [], 400) end
+    original = response.("a", "PGRST200")
+
+    assert Compare.diff(original, response.("b", "PGRST200"), opts) == :ok
+    assert {:error, _} = Compare.diff(original, response.("c", "PGRST200"), opts)
+    assert {:error, _} = Compare.diff(original, response.("b", "PGRST201"), opts)
+    assert {:error, _} = Compare.diff(original, resp("{}", [], 400), opts)
+  end
+
   test "transport headers are ignored" do
     assert diff(resp("[]", [{"server", "a"}, {"date", "x"}]), resp("[]", [{"server", "b"}])) ==
              :ok

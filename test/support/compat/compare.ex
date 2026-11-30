@@ -57,7 +57,23 @@ defmodule PgRest.Compat.Compare do
        when status in 200..299,
        do: plan_shape(expected, "expected") ++ plan_shape(actual, "actual")
 
+  defp bodies({:error_hints, alternatives}, expected, actual, {sort?, _}) do
+    hint_errors =
+      for response <- [expected, actual], !allowed_hint?(response.body, alternatives) do
+        "unexpected error hint in #{response.body}"
+      end
+
+    hint_errors ++ compare_bodies(expected, actual, {sort?, true})
+  end
+
   defp bodies(_mode, expected, actual, flags), do: compare_bodies(expected, actual, flags)
+
+  defp allowed_hint?(body, alternatives) do
+    case Jason.decode(body) do
+      {:ok, %{"hint" => hint}} -> hint in alternatives
+      _ -> false
+    end
+  end
 
   defp plan_shape(%{body: body} = response, side) do
     if json?(response), do: json_plan_shape(body, side), else: text_plan_shape(body, side)

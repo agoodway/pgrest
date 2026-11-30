@@ -30,7 +30,7 @@ defmodule PgRest.Compat.Scenario do
       `PgRest.Compat.SupabaseRouter` / `pgrest_supabase`, and `:supabase_scope` is
       `PgRest.Compat.SupabaseScopeRouter` against the same PostgREST and baseline as
       `:supabase`
-    * `:compare` - `:exact` (default) or `:plan`; `:plan` checks the shape of a query
+    * `:compare` - `:exact` (default), `{:error_hints, alternatives}` for tied upstream suggestions, or `:plan`; `:plan` checks the shape of a query
       plan instead of its text (see `PgRest.Compat.Compare.diff/3`)
     * `:stateful` - required for any method but GET/HEAD/OPTIONS, which must also
       send `Prefer: tx=rollback`. A `POST /rpc/...` is the exception: it needs neither, and
@@ -443,6 +443,8 @@ defmodule PgRest.Compat.Scenario do
     do: raise(ArgumentError, "#{id}: `server: :limits` needs `fixture: :test`")
 
   defp validate_fixture!(_scenario), do: :ok
+
+  defp validate_compare!(%{compare: {:error_hints, [_ | _]}}), do: :ok
 
   defp validate_compare!(%{id: id, compare: compare}) when compare not in @compares,
     do: raise(ArgumentError, "#{id}: unknown compare mode #{inspect(compare)}")

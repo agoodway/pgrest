@@ -13,4 +13,6 @@ System.put_env("PGREST_COMPAT_JWT_SECRET", "reallyreallyreallyreallyverysafe")
 
 # The safeupdate tests need the optional `db_safeupdate` server (compose profile `safeupdate`);
 # skip them when it is down, whether or not they were asked for with --include.
-unless PgRest.Compat.Fixture.safeupdate_loaded?(), do: ExUnit.configure(exclude: [:safeupdate])
+unless PgRest.Compat.Fixture.safeupdate_loaded?() do
+  ExUnit.configure(exclude: [:safeupdate | ExUnit.configuration()[:exclude]])
+end
