@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 (2026-11-30)
+
+### Added
+
+- Stable and immutable RPCs returning a resource set can opt into `ordered: true` to preserve the function’s row order through authorization, filtering and pagination. Explicit client sorts take precedence. See [the RPC guide](docs/guides/rpc.md).
+
 ## 0.4.0 (2026-11-28)
 
 ### Breaking

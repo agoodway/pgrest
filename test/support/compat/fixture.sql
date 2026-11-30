@@ -861,6 +861,27 @@ CREATE FUNCTION ranked_projects() RETURNS SETOF projects
     LANGUAGE sql STABLE
     AS $$ SELECT * FROM test.projects ORDER BY id DESC; $$;
 
+CREATE FUNCTION ordered_projects(min_id integer) RETURNS SETOF projects
+    LANGUAGE sql STABLE
+    AS $$
+      SELECT * FROM (
+        SELECT * FROM test.projects
+        UNION ALL SELECT 9999, 'fabricated', 1
+        UNION ALL SELECT 2, 'changed', 1
+      ) candidates WHERE id >= min_id ORDER BY id DESC;
+    $$;
+
+CREATE TYPE ordinal_projects AS (id integer, pgrst_ordinal_0 text, pgrst_ordinal_1 integer);
+
+CREATE FUNCTION ordered_collisions() RETURNS SETOF ordinal_projects
+    LANGUAGE sql STABLE
+    AS $$ SELECT id, name::text, id FROM test.projects ORDER BY id DESC; $$;
+
+CREATE TYPE hidden_ordinal AS (id integer, ordinality integer);
+CREATE FUNCTION ordered_hidden_ordinal() RETURNS SETOF hidden_ordinal
+    LANGUAGE sql STABLE
+    AS $$ SELECT id, id FROM test.projects ORDER BY id DESC; $$;
+
 -- Single unnamed raw-body parameters (PostgREST's unnamed_text_param, unnamed_xml_param and
 -- unnamed_bytea_param in test/spec/fixtures/schema.sql).
 CREATE FUNCTION unnamed_text_param(text) RETURNS text

@@ -28,6 +28,9 @@ defmodule PgRest.Function do
       introspected function gets; declare an enum result through a resource to match that
     * `:volatility` - `:immutable`, `:stable` or `:volatile` (default `:volatile`, like
       Postgres)
+    * `:ordered` - for a stable or immutable SETOF resource function with a deterministic
+      SQL ordering, preserve its emitted order through filtering and pagination when the
+      request supplies no root order (default `false`).
     * `:result_scope` - `:stored_rows` (default) or `:none`. Under `:stored_rows` a function
       returning a scoped resource keeps only the rows that match a stored, in-scope row in
       every column, compared with `IS NOT DISTINCT FROM`. That comparison needs an equality
@@ -61,6 +64,7 @@ defmodule PgRest.Function do
     :params,
     :returns,
     :volatility,
+    ordered: false,
     result_scope: :stored_rows,
     settings: [],
     module: nil
@@ -75,6 +79,7 @@ defmodule PgRest.Function do
           params: [Param.t()],
           returns: Return.t(),
           volatility: volatility(),
+          ordered: boolean(),
           result_scope: result_scope(),
           settings: [{String.t(), String.t()}],
           module: module() | nil
@@ -82,7 +87,7 @@ defmodule PgRest.Function do
 
   @volatilities [:immutable, :stable, :volatile]
   @result_scopes [:stored_rows, :none]
-  @options [:schema, :name, :params, :returns, :volatility, :result_scope]
+  @options [:schema, :name, :params, :returns, :volatility, :result_scope, :ordered]
 
   defmodule Param do
     @moduledoc """
@@ -161,11 +166,23 @@ defmodule PgRest.Function do
     |> List.wrap()
     |> Enum.each(&param!/1)
 
-    return!(Keyword.get(opts, :returns))
+    returns = return!(Keyword.get(opts, :returns))
     volatility = Keyword.get(opts, :volatility, :volatile)
 
     unless volatility in @volatilities,
       do: raise(ArgumentError, "invalid PgRest.Function :volatility: #{inspect(volatility)}")
+
+    case {Keyword.get(opts, :ordered, false), returns} do
+      {false, _} ->
+        :ok
+
+      {true, {:resource, _, true}} when volatility in [:stable, :immutable] ->
+        :ok
+
+      _ ->
+        raise ArgumentError,
+              "PgRest.Function :ordered requires true or false and a stable or immutable SETOF resource for true"
+    end
 
     result_scope!(Keyword.get(opts, :result_scope, :stored_rows), opts[:name])
     opts
@@ -188,13 +205,22 @@ defmodule PgRest.Function do
   # declaring a function adds no compile-time dependency on the resource.
   @spec build(module(), keyword()) :: t()
   def build(module, opts) do
+    returns = opts[:returns] |> return!() |> resolve()
+
+    if opts[:ordered] &&
+         "ordinality" in Map.values(returns.resource.__pgrest_config__().field_sources) do
+      raise ArgumentError,
+            "ordered PgRest.Function #{opts[:name]} reserves the physical return column name ordinality"
+    end
+
     %__MODULE__{
       schema: opts[:schema],
       name: opts[:name],
       params: opts |> Keyword.get(:params, []) |> Enum.map(&param!/1),
-      returns: opts[:returns] |> return!() |> resolve(),
+      returns: returns,
       volatility: Keyword.get(opts, :volatility, :volatile),
       result_scope: Keyword.get(opts, :result_scope, :stored_rows),
+      ordered: Keyword.get(opts, :ordered, false),
       module: module
     }
   end

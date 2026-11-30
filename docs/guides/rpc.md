@@ -62,7 +62,7 @@ Types without equality operators also need `:none` for scoped result matching.
 
 ### Row order and function inlining
 
-The call statement is PostgREST's (`callPlanToQuery`): the function is called once,
+By default the call statement is PostgREST's (`callPlanToQuery`): the function is called once,
 unnumbered, and the read adds an `ORDER BY` only for an `order` parameter. Without
 `order`, rows come in the order Postgres yields them. For an inlinable function that
 is the function's own `ORDER BY`, through filters, `limit`/`offset` and embeds, exactly
@@ -70,6 +70,17 @@ as in PostgREST. This is best effort: Postgres guarantees an order only for an e
 `ORDER BY` of the outer query, so send `order=` (for example on a rank column the function
 returns) when a page order must be guaranteed. Aggregating `select`s group the rows and
 keep no order.
+
+Declare `ordered: true` on a stable or immutable function returning `{:setof, Resource}`
+to preserve its emitted order through filters, embeds and pagination. Give the function
+a deterministic SQL ordering with a unique tie-breaker. PgRest numbers its rows before
+checking the stored-row scope and orders the page by that private position. This can
+require evaluating the entire function before pagination. Explicit root orders and
+uncapped aggregate requests use the ordinary call. HEAD also skips numbering unless a
+row cap applies before grouping. The position is unavailable to clients. PostgreSQL's `WITH ORDINALITY`
+reserves the physical return-column name `ordinality`, including columns omitted from
+the Ecto schema. Mapped conflicts fail registration. PostgreSQL rejects an unmapped
+conflict as an ambiguous column (SQLSTATE 42702).
 
 The stored-rows probe of a scoped call (`result_scope: :stored_rows`) is a correlated
 `EXISTS (... OFFSET 0)` filter over the call. `OFFSET 0` stops Postgres from turning it

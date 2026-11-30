@@ -26,7 +26,7 @@ defmodule PgRest.SQL.Call do
   never turns it into a join: it stays a correlated filter over the call, which cannot reorder
   the function's rows.
 
-  The call is never numbered (`WITH ORDINALITY`), as in PostgREST's `callPlanToQuery`: Postgres
+  An ordinary call is never numbered (`WITH ORDINALITY`), as in PostgREST's `callPlanToQuery`: Postgres
   does not inline a numbered function scan, so a numbered call would always run to completion.
   An inlinable function (see the RPC guide) is inlined instead, and the request's filters,
   `order` and `limit` reach its body.
@@ -46,7 +46,9 @@ defmodule PgRest.SQL.Call do
   def source(%Plan.Call{function: function, args: args}, scope, builder) do
     {from, builder} = from(function, args, builder)
     {from, builder} = scoped(from, scope, builder)
-    {["(SELECT ", columns(function.returns), " FROM ", from, ")"], builder}
+
+    {["(SELECT ", columns(function.returns), ordinal_projection(function), " FROM ", from, ")"],
+     builder}
   end
 
   # --- the call ------------------------------------------------------------------------
@@ -120,7 +122,27 @@ defmodule PgRest.SQL.Call do
        when kind in [:scalar, :void],
        do: ["(SELECT ", invocation(function, arguments), " pgrst_scalar) pgrst_call"]
 
+  defp call_item(%Function{ordered: true} = function, arguments),
+    do: [invocation(function, arguments), " WITH ORDINALITY AS pgrst_call"]
+
   defp call_item(function, arguments), do: [invocation(function, arguments), " pgrst_call"]
+
+  defp ordinal_projection(%Function{ordered: true, returns: %{resource: resource}}),
+    do: [", pgrst_call.ordinality AS ", Builder.ident(ordinal(resource))]
+
+  defp ordinal_projection(_function), do: []
+
+  @doc false
+  @spec ordinal(module()) :: String.t()
+  def ordinal(resource) do
+    names = MapSet.new(resource.__schema__(:query_fields), &Atom.to_string/1)
+
+    Stream.iterate(0, &(&1 + 1))
+    |> Enum.find_value(fn index ->
+      name = "pgrst_ordinal_#{index}"
+      unless MapSet.member?(names, name), do: name
+    end)
+  end
 
   defp invocation(function, arguments),
     do: [Builder.qualified(function.schema, function.name), "(", arguments, ")"]

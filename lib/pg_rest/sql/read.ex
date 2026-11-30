@@ -63,6 +63,7 @@ defmodule PgRest.SQL.Read do
   end
 
   defp own_source(plan, context, head?) do
+    plan = head_plan(plan, head?)
     builder = Builder.new(repo: context.repo)
     {call_cte, builder} = call_cte(plan, builder)
     o = %{count?: false, cte?: false, call_cte?: true}
@@ -85,8 +86,19 @@ defmodule PgRest.SQL.Read do
     ])
   end
 
+  # A HEAD needs only page cardinality. A hook-capped aggregate still needs the
+  # ordered input window: choosing different rows can change the number of groups.
+  defp head_plan(%Plan.Read{source: {:call, %{function: %{ordered: true}} = call}} = plan, true) do
+    if plan.hook_limit != nil and Aggregate.aggregating?(plan),
+      do: plan,
+      else: %{plan | source: {:call, %{call | function: %{call.function | ordered: false}}}}
+  end
+
+  defp head_plan(plan, _head?), do: plan
+
   # An RPC's call runs once, in its own CTE, which the root and the exact count both read.
-  defp call_cte(%Plan.Read{source: {:call, call}}, builder) do
+  defp call_cte(%Plan.Read{source: {:call, call}} = plan, builder) do
+    call = effective_call(plan, call)
     {sql, builder} = Call.source(call, call.scope, builder)
     {["pgrst_rpc AS ", sql, ", "], builder}
   end
@@ -388,11 +400,21 @@ defmodule PgRest.SQL.Read do
   defp source_sql(%Plan.Read{source: {:call, _call}}, builder, %{call_cte?: true}),
     do: {"pgrst_rpc", builder}
 
-  defp source_sql(%Plan.Read{source: {:call, call}}, builder, _o),
-    do: Call.source(call, call.scope, builder)
+  defp source_sql(%Plan.Read{source: {:call, call}} = plan, builder, o) do
+    call = effective_call(plan, call, o.count?)
+    Call.source(call, call.scope, builder)
+  end
 
   defp source_sql(plan, builder, _o),
     do: ScopedSource.compile(plan.source_query, plan.resource, builder)
+
+  defp effective_call(plan, call, count? \\ false) do
+    ordered =
+      call.function.ordered and plan.order == [] and not count? and
+        (not Aggregate.aggregating?(plan) or plan.hook_limit != nil)
+
+    %{call | function: %{call.function | ordered: ordered}}
+  end
 
   # The equalities that tie a node to its parent, resolved by the planner.
   defp join_conditions(nil), do: []
@@ -471,6 +493,23 @@ defmodule PgRest.SQL.Read do
   # --- order, limit --------------------------------------------------------------
 
   defp node_order(_plan, _embed, builder, %{count?: true}, _inputs), do: {[], builder}
+
+  defp node_order(
+         %Plan.Read{
+           source: {:call, %{function: %{ordered: true, returns: %{resource: resource}}}},
+           order: []
+         } = plan,
+         nil,
+         builder,
+         _opts,
+         _inputs
+       ) do
+    if Aggregate.aggregating?(plan),
+      do: {[], builder},
+      else:
+        {[" ORDER BY ", Builder.ident(plan.alias), ".", Builder.ident(Call.ordinal(resource))],
+         builder}
+  end
 
   # Without a requested order there is no ORDER BY, as in PostgREST (`orderF`): a call's rows
   # come in the order Postgres yields them, which for an inlined function is its own ORDER BY.

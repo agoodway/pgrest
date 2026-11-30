@@ -89,6 +89,43 @@ defmodule PgRest.FunctionTest do
     end
   end
 
+  defmodule ReservedProject do
+    use Ecto.Schema
+    use PgRest.Resource
+
+    schema "reserved" do
+      field(:position, :integer, source: :ordinality)
+    end
+  end
+
+  test "ordered declarations require a stable or immutable resource set without physical ordinality" do
+    base = [
+      schema: "test",
+      name: "f",
+      ordered: true,
+      volatility: :immutable,
+      returns: {:setof, ReservedProject}
+    ]
+
+    assert Function.validate!(base) == base
+
+    assert_raise ArgumentError, ~r/reserves the physical return column name ordinality/, fn ->
+      Function.build(__MODULE__, base)
+    end
+
+    for change <- [
+          [ordered: :yes],
+          [volatility: :volatile],
+          [returns: {:scalar, "text"}],
+          [returns: {:composite, ReservedProject}],
+          [returns: {:setof, [{"id", "int"}]}]
+        ] do
+      assert_raise ArgumentError, ~r/:ordered/, fn ->
+        Function.validate!(Keyword.merge(base, change))
+      end
+    end
+  end
+
   test "an invalid :returns names its shape; invalid columns name the columns" do
     base = [schema: "test", name: "f"]
 

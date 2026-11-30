@@ -11,6 +11,16 @@ defmodule PgRest.RPCTest do
   alias PgRest.Test.SQLResources.Where, as: ScopedProject
   alias PgRest.Test.TelemetryProbe
 
+  defmodule OneRowCap do
+    @moduledoc false
+    @behaviour PgRest.Authorization
+    @impl true
+    def authorize(_conn, _target, _op, _ctx), do: :ok
+    @impl true
+    def authorize_query(_conn, _resource, _op, query, _ctx),
+      do: {:ok, query, limit: 1, aggregates: true, count: true}
+  end
+
   defmodule DenyExecute do
     @moduledoc false
     @behaviour PgRest.Authorization
@@ -59,6 +69,52 @@ defmodule PgRest.RPCTest do
 
     @impl PgRest.Resource
     def scope(query, ctx), do: where(query, [r], r.client_id == ^ctx.client_id)
+  end
+
+  defmodule OrderedProjects do
+    use PgRest.Function,
+      schema: "test",
+      name: "ordered_projects",
+      params: [{"min_id", "integer"}],
+      returns: {:setof, EmbedScopedProject},
+      volatility: :stable,
+      ordered: true
+  end
+
+  defmodule OrdinalProject do
+    use Ecto.Schema
+    use PgRest.Resource
+    @primary_key {:id, :integer, autogenerate: false}
+    @schema_prefix "test"
+    schema "ordinal_projects" do
+      field(:project_name, :string, source: :pgrst_ordinal_0)
+    end
+  end
+
+  defmodule OrderedCollisions do
+    use PgRest.Function,
+      schema: "test",
+      name: "ordered_collisions",
+      returns: {:setof, OrdinalProject},
+      volatility: :stable,
+      ordered: true
+  end
+
+  defmodule HiddenOrdinal do
+    use Ecto.Schema
+    use PgRest.Resource
+    @schema_prefix "test"
+    schema "hidden_ordinal" do
+    end
+  end
+
+  defmodule OrderedHiddenOrdinal do
+    use PgRest.Function,
+      schema: "test",
+      name: "ordered_hidden_ordinal",
+      returns: {:setof, HiddenOrdinal},
+      volatility: :stable,
+      ordered: true
   end
 
   defmodule ClientScopedProject do
@@ -114,7 +170,14 @@ defmodule PgRest.RPCTest do
       start_supervised!(
         {PgRest.Registry,
          name: @embed_registry,
-         modules: [EmbedScopedProject, Resources.Clients, Resources.Tasks],
+         modules: [
+           EmbedScopedProject,
+           Resources.Clients,
+           Resources.Tasks,
+           OrdinalProject,
+           HiddenOrdinal
+         ],
+         functions: [OrderedProjects, OrderedCollisions, OrderedHiddenOrdinal],
          introspect: [repo: Repo, only: ["ranked_projects"]]},
         id: :embed
       )
@@ -266,6 +329,80 @@ defmodule PgRest.RPCTest do
       conn = call("GET", "/rpc/scoped_projects", scoped(@admin_registry, %{client_id: 1}))
       assert ids(conn) == [1, 2]
       assert Enum.any?(statements(), &(&1 =~ "EXISTS (SELECT 1 FROM ("))
+    end
+
+    test "ordered resource calls page after the scope and aliased embed filter" do
+      TelemetryProbe.attach([:pgrest, :query, :start])
+      opts = scoped(@embed_registry, %{client_id: 1})
+      path = "/rpc/ordered_projects?select=project:id,owner:client!inner()&limit=1&offset=1"
+      conn = call("GET", path <> "&min_id=1", opts, nil, [{"prefer", "count=exact"}])
+      assert json(conn) == [%{"project" => 1}]
+      [sql] = Enum.filter(statements(), &(&1 =~ "WITH ORDINALITY"))
+      assert sql =~ ~s|ORDER BY "pgrst_t0"."pgrst_ordinal_0" LIMIT|
+      assert length(Regex.scan(~r/ORDER BY "pgrst_t0"."pgrst_ordinal_0"/, sql)) == 1
+      assert Plug.Conn.get_resp_header(conn, "content-range") == ["1-1/2"]
+      assert json(call("POST", path, opts, %{"min_id" => 1})) == [%{"project" => 1}]
+
+      statements()
+      head = call("HEAD", path <> "&min_id=1", opts, nil, [{"prefer", "count=exact"}])
+      assert head.resp_body == ""
+      assert Plug.Conn.get_resp_header(head, "content-range") == ["1-1/2"]
+      [head_sql] = Enum.filter(statements(), &(&1 =~ "ordered_projects"))
+      refute head_sql =~ "WITH ORDINALITY"
+      refute head_sql =~ "ORDER BY"
+
+      base = "/rpc/ordered_projects?min_id=1"
+      statements()
+      assert unsorted_ids(call("GET", base <> "&order=id", opts)) == [1, 2]
+      refute Enum.any?(statements(), &(&1 =~ "WITH ORDINALITY"))
+      assert json(call("GET", base <> "&select=count", opts)) == [%{"count" => 2}]
+      refute Enum.any?(statements(), &(&1 =~ "WITH ORDINALITY"))
+
+      aggregate = call("GET", base <> "&select=client_id,count()", [aggregates: true] ++ opts)
+      assert json(aggregate) == [%{"client_id" => 1, "count" => 2}]
+      refute Enum.any?(statements(), &(&1 =~ "WITH ORDINALITY"))
+
+      for query <- ["select=pgrst_ordinal_0", "order=pgrst_ordinal_0", "pgrst_ordinal_0=gt.1"] do
+        assert call("GET", base <> "&" <> query, opts).status >= 400
+      end
+    end
+
+    test "a grouped HEAD with an authorization cap retains the ordered input window" do
+      TelemetryProbe.attach([:pgrest, :query, :start])
+
+      opts =
+        [aggregates: true, authorization: OneRowCap] ++ scoped(@embed_registry, %{client_id: 1})
+
+      path = "/rpc/ordered_projects?min_id=1&select=id,count()"
+      get = call("GET", path, opts)
+      assert json(get) == [%{"id" => 2, "count" => 1}]
+      statements()
+
+      head = call("HEAD", path, opts)
+      assert head.status == get.status
+
+      assert Plug.Conn.get_resp_header(head, "content-range") ==
+               Plug.Conn.get_resp_header(get, "content-range")
+
+      [sql] = Enum.filter(statements(), &(&1 =~ "WITH ORDINALITY"))
+      assert sql =~ ~s|ORDER BY "pgrst_t0"."pgrst_ordinal_0" LIMIT|
+    end
+
+    test "unscoped ordered calls keep private positions out of wildcard and handle physical name collisions" do
+      opts = scoped(@embed_registry, %{client_id: 1})
+      conn = call("GET", "/rpc/ordered_collisions?select=*&offset=3", opts)
+
+      assert json(conn) == [
+               %{"id" => 2, "pgrst_ordinal_0" => "Windows 10"},
+               %{"id" => 1, "pgrst_ordinal_0" => "Windows 7"}
+             ]
+    end
+
+    test "an unmapped physical ordinality fails closed" do
+      opts = scoped(@embed_registry, %{client_id: 1})
+      conn = call("GET", "/rpc/ordered_hidden_ordinal", opts)
+      assert %{"code" => "42702", "message" => message} = json(conn)
+      assert message =~ "ordinality"
     end
 
     test "without order the rows and their pages follow the function's own order" do
