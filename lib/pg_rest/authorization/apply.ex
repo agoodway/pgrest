@@ -22,6 +22,7 @@ defmodule PgRest.Authorization.Apply do
 
   @type policy :: %{
           query: Ecto.Query.t() | nil,
+          with_check: Ecto.Query.t() | nil,
           columns: :all | MapSet.t(String.t()),
           limit: pos_integer() | nil,
           aggregates?: boolean(),
@@ -73,11 +74,13 @@ defmodule PgRest.Authorization.Apply do
 
   defp narrow(true, conn, auth, resource, op, base, ctx, rows?) do
     with {:ok, query, opts, _explicit?} <- query_result(auth, conn, resource, op, base, ctx),
-         %Ecto.Query{} = query <- row_source(rows?, base, query, resource) do
+         %Ecto.Query{} = query <- row_source(rows?, base, query, resource),
+         {:ok, with_check} <- check_source(opts[:with_check], base, resource, auth) do
       {:ok,
        %{
          unrestricted(query)
          | columns: column_set(Keyword.get(opts, :columns, :all)),
+           with_check: with_check,
            limit: opts[:limit],
            aggregates?: Keyword.get(opts, :aggregates, false),
            count?: Keyword.get(opts, :count, false)
@@ -88,10 +91,26 @@ defmodule PgRest.Authorization.Apply do
   defp row_source(false, base, _query, _resource), do: base
   defp row_source(true, base, query, resource), do: ScopedSource.intersect(base, query, resource)
 
+  defp check_source(nil, _base, _resource, _auth), do: {:ok, nil}
+
+  defp check_source(query, base, resource, auth) do
+    query = ScopedSource.hook_query!(query, resource, auth)
+
+    with %Ecto.Query{} = scoped <- ScopedSource.intersect(base, query, resource),
+         do: {:ok, scoped}
+  end
+
   @doc "An unrestricted policy over a source (nil for a non-resource result)."
   @spec unrestricted(Ecto.Query.t() | nil) :: policy()
   def unrestricted(query),
-    do: %{query: query, columns: :all, limit: nil, aggregates?: true, count?: true}
+    do: %{
+      query: query,
+      with_check: nil,
+      columns: :all,
+      limit: nil,
+      aggregates?: true,
+      count?: true
+    }
 
   @doc "The smaller non-nil permission limit."
   @spec min_limit(non_neg_integer() | nil, non_neg_integer() | nil) :: non_neg_integer() | nil
@@ -162,16 +181,14 @@ defmodule PgRest.Authorization.Apply do
   end
 
   defp validate_result(_result, _auth, _resource, _op), do: {:error, :denied}
-  defp validate_result_options!(:explain, _opts, _auth, _resource), do: :ok
-
-  defp validate_result_options!(_op, opts, auth, resource),
-    do: validate_options!(opts, auth, resource)
 
   defp column_set(:all), do: :all
   defp column_set(names), do: MapSet.new(names)
 
-  defp validate_options!(opts, auth, resource) do
-    valid? = Keyword.keyword?(opts) and Enum.all?(opts, &valid_option?/1)
+  defp validate_result_options!(:explain, _opts, _auth, _resource), do: :ok
+
+  defp validate_result_options!(op, opts, auth, resource) do
+    valid? = Keyword.keyword?(opts) and Enum.all?(opts, &valid_option?(&1, op))
 
     if not valid? do
       raise ArgumentError,
@@ -179,10 +196,14 @@ defmodule PgRest.Authorization.Apply do
     end
   end
 
-  defp valid_option?({:columns, :all}), do: true
-  defp valid_option?({:columns, names}) when is_list(names), do: Enum.all?(names, &is_binary/1)
-  defp valid_option?({:limit, nil}), do: true
-  defp valid_option?({:limit, n}) when is_integer(n) and n > 0, do: true
-  defp valid_option?({key, flag}) when key in [:aggregates, :count], do: is_boolean(flag)
-  defp valid_option?(_option), do: false
+  defp valid_option?({:columns, :all}, _op), do: true
+
+  defp valid_option?({:columns, names}, _op) when is_list(names),
+    do: Enum.all?(names, &is_binary/1)
+
+  defp valid_option?({:limit, nil}, _op), do: true
+  defp valid_option?({:limit, n}, _op) when is_integer(n) and n > 0, do: true
+  defp valid_option?({key, flag}, _op) when key in [:aggregates, :count], do: is_boolean(flag)
+  defp valid_option?({:with_check, %Ecto.Query{}}, op) when op in [:create, :update], do: true
+  defp valid_option?(_option, _op), do: false
 end

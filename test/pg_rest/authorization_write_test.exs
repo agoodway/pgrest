@@ -5,6 +5,7 @@ defmodule PgRest.AuthorizationWriteTest do
   alias Ecto.Adapters.SQL.Sandbox
   alias PgRest.Authorization.Apply
   alias PgRest.Compat.{Repo, Resources}
+  alias PgRest.Test.TelemetryProbe
 
   defmodule VirtualClient do
     @moduledoc false
@@ -55,10 +56,20 @@ defmodule PgRest.AuthorizationWriteTest do
 
     defp grant(true, _resource, _op, _query, _ctx), do: {:error, :denied}
 
-    defp grant(false, resource, op, query, ctx),
-      do:
-        {:ok, query(resource, op, query, ctx),
-         columns: columns(op, ctx), count: true, aggregates: true, limit: ctx[:limit]}
+    defp grant(false, resource, op, query, ctx) do
+      options = [columns: columns(op, ctx), count: true, aggregates: true, limit: ctx[:limit]]
+
+      options =
+        case {op == Map.get(ctx, :with_check_op, :update), ctx[:with_check_client]} do
+          {true, client} when is_integer(client) ->
+            Keyword.put(options, :with_check, where(resource, [row], row.client_id == ^client))
+
+          _ ->
+            options
+        end
+
+      {:ok, query(resource, op, query, ctx), options}
+    end
 
     defp query(Resources.Projects, :read, query, _ctx), do: where(query, [p], p.client_id == 1)
     defp query(Resources.Projects, _op, query, %{write_all?: true}), do: query
@@ -137,6 +148,43 @@ defmodule PgRest.AuthorizationWriteTest do
   setup do
     register(Resources.all())
     :ok
+  end
+
+  test "native writes install host settings through the plug before the SQL statement" do
+    TelemetryProbe.attach([:pgrest, :query, :start])
+    test_pid = self()
+
+    conn =
+      request("PATCH", "/projects?id=eq.1", %{"name" => "reviewed"}, [{"prefer", "tx=rollback"}],
+        authorization: Policy,
+        tx_end: :commit_allow_override,
+        write_settings: fn conn ->
+          send(test_pid, {:prepared_write, conn.method})
+          %{"test.current_actor" => "server actor"}
+        end
+      )
+
+    assert conn.status in [200, 204], conn.resp_body
+    assert_received {:prepared_write, "PATCH"}
+    assert header(conn, "preference-applied") == "tx=rollback"
+    assert %{rows: [["Windows 7"]]} = Repo.query!("SELECT name FROM test.projects WHERE id = 1")
+
+    assert Enum.any?(TelemetryProbe.drain(), fn {_event, _measurements, %{sql: sql}} ->
+             sql =~ "set_config($" and sql =~ ", true)"
+           end)
+
+    assert [[nil]] =
+             Repo.query!("SELECT nullif(current_setting('test.current_actor', true), '')").rows
+  end
+
+  test "host write settings cannot use PgRest's request namespace" do
+    conn =
+      request("PATCH", "/projects?id=eq.1", %{"name" => "blocked"}, [{"prefer", "tx=rollback"}],
+        tx_end: :commit_allow_override,
+        write_settings: fn _conn -> %{"request.method" => "GET"} end
+      )
+
+    assert conn.status == 500, conn.resp_body
   end
 
   setup context do
@@ -252,6 +300,59 @@ defmodule PgRest.AuthorizationWriteTest do
              %{write_all?: true},
              "return=minimal"
            ).status == 204
+  end
+
+  test "an explicit post-write check leaves existing-row targeting intact" do
+    context = %{with_check_client: 2}
+
+    assert call("PATCH", "/projects?id=eq.1", %{"client_id" => 2}, context, "return=minimal").status ==
+             204
+
+    hidden = call("PATCH", "/projects?id=eq.3", %{"name" => "hidden"}, context)
+    assert hidden.status == 200
+    assert json(hidden) == []
+
+    denied =
+      call("PATCH", "/projects?id=eq.1", %{"name" => "not checked"}, context, "return=minimal")
+
+    assert denied.status == 401
+    assert json(denied)["code"] == "42501"
+    assert Repo.query!("SELECT client_id FROM test.projects WHERE id=1").rows == [[1]]
+  end
+
+  test "an explicit post-write check still intersects the resource's base scope" do
+    start_supervised!({PgRest.Registry, name: __MODULE__.OrRegistry, modules: [OrProjects]})
+
+    response =
+      request("PATCH", "/projects?id=eq.1", %{"client_id" => 2}, [{"prefer", "return=minimal"}],
+        registry: __MODULE__.OrRegistry,
+        authorization: Policy,
+        context_builder: fn _, _ -> %{scope_tenant: 1, with_check_client: 2} end,
+        tx_end: :commit
+      )
+
+    assert response.status == 401
+    assert json(response)["code"] == "42501"
+    assert Repo.query!("SELECT client_id FROM test.projects WHERE id=1").rows == [[1]]
+  end
+
+  @tag :commit
+  test "one disallowed row in a bulk insert rolls back the entire request" do
+    conn =
+      commit_call(
+        "POST",
+        "/projects",
+        [
+          %{"id" => 9998, "client_id" => 1, "name" => "allowed"},
+          %{"id" => 9999, "client_id" => 2, "name" => "denied"}
+        ],
+        %{write_all?: true, with_check_op: :create, with_check_client: 1},
+        "return=minimal"
+      )
+
+    assert conn.status == 401, conn.resp_body
+    assert json(conn)["code"] == "42501"
+    assert CommitRepo.query!("SELECT id FROM test.projects WHERE id IN (9998, 9999)").rows == []
   end
 
   @tag :commit

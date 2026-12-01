@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 (2026-12-01)
+
+### Added
+
+- Set trusted transaction-local PostgreSQL settings for writes with the optional `write_settings` callback.
+- Supply a separate `with_check` predicate for persisted rows in create and update authorization. See [the authorization guide](docs/guides/authorization-and-rls.md).
+
 ## 0.5.0 (2026-11-30)
 
 ### Added

@@ -206,6 +206,45 @@ defmodule PgRest.ExecutorTest do
                "SELECT set_config('search_path', $1, true), set_config('statement_timeout', $2, true)"
     end
 
+    test "host write settings are scoped to the transaction on a reused connection" do
+      Repo.checkout(fn ->
+        for actor <- ["first", "second"], tx <- [:commit, :rollback] do
+          config = %{write_settings: [{"test.current_actor", actor}]}
+
+          assert [[^actor]] =
+                   Executor.transaction(
+                     Repo,
+                     %Prefer{tx: tx},
+                     fn -> Repo.query!("SELECT current_setting('test.current_actor')").rows end,
+                     config
+                   )
+
+          assert [[nil]] =
+                   Repo.query!("SELECT nullif(current_setting('test.current_actor', true), '')").rows
+        end
+      end)
+    end
+
+    test "rejecting host write settings in a nested transaction leaves the caller in control" do
+      config = %{write_settings: [{"test.current_actor", "nested actor"}]}
+
+      assert {:ok, :committed} =
+               Repo.transaction(fn ->
+                 assert {:error, %Error{}} =
+                          Executor.transaction(
+                            Repo,
+                            %Prefer{},
+                            fn -> flunk("unexpected write") end,
+                            config
+                          )
+
+                 Repo.query!("INSERT INTO public.pgrest_tx_probe VALUES (1)")
+                 :committed
+               end)
+
+      assert probe_count() == 1
+    end
+
     test "a Prefer timezone is one more GUC in the same setup statement" do
       TelemetryProbe.attach([:pgrest, :query, :start])
 

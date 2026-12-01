@@ -43,6 +43,14 @@ Hook selects and preloads are stripped; limits, offsets, ordering and grouping
 raise. Return a permission `limit:` rather than changing the query limit.
 Writes need `:read` for filters, representations, counts, conflict targets and
 Location, plus the write-operation grant for payload columns and the check.
+For `:create` and `:update`, `with_check:` can supply a separate Ecto predicate
+for the persisted row. Build it from the callback's query to preserve the
+selected schema prefix. The resource scope applies to targeting and to the
+post-write check. Omitting `with_check:` uses the write-operation query for both.
+An active post-write predicate requires a primary key or an explicit `unique_key`.
+The application hook checks persisted rows against both the create and update grants
+for merge upserts and PUT. PostgreSQL RLS checks the proposed insert and any
+conflicting update at their respective write stages.
 PUT always needs `:read`. Table requests, including writes, scrub constraint
 details when any node's effective source is narrowed by a non-identity scope or
 a narrowing hook, or any column set is restricted.

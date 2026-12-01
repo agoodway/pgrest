@@ -21,6 +21,10 @@ defmodule PgRest.Plug do
     * `:registry` - the `PgRest.Registry` whose resources the plug serves (default
       `PgRest.Registry`). Requests pick a schema of that registry with `Accept-Profile` (reads)
       or `Content-Profile` (writes); without one they get its default schema.
+    * `:write_settings` - optional `(conn -> %{String.t() => String.t()})` callback for
+      trusted server-derived custom PostgreSQL settings on POST, PATCH, PUT and DELETE.
+      The values are bound and transaction-local. The request, response and pgrst
+      namespaces are reserved. Use values from authenticated server assignments.
     * `:context_builder` - `(conn, opts) -> context_map` for the context passed to
       `scope/2`, `after_load/2` and the authorization module (default: the repo plus
       `user_id`, `role`, `tenant_id` and `assigns` from `conn.assigns`). It runs once per
@@ -201,6 +205,9 @@ defmodule PgRest.Plug do
 
   defp validate!(:registry, value),
     do: check!(:registry, is_atom(value) and not is_nil(value), value)
+
+  defp validate!(:write_settings, value),
+    do: check!(:write_settings, is_nil(value) or is_function(value, 1), value)
 
   defp validate!(:context_builder, value),
     do: check!(:context_builder, is_nil(value) or is_function(value, 2), value)
@@ -836,13 +843,29 @@ defmodule PgRest.Plug do
 
   # The request transaction's role, RLS GUCs, read-only flag and `pre_request` (`PgRest.Auth`),
   # merged into every `PgRest.Executor.config/3`.
-  defp put_transaction(opts, conn),
-    do:
-      Map.put(
-        opts,
-        :transaction,
-        Auth.transaction(conn, conn.private.pgrest_auth, opts.rls, facts(opts))
-      )
+  defp put_transaction(opts, conn) do
+    transaction = Auth.transaction(conn, conn.private.pgrest_auth, opts.rls, facts(opts))
+    Map.put(opts, :transaction, Map.put(transaction, :write_settings, write_settings(opts, conn)))
+  end
+
+  defp write_settings(%{write_settings: settings}, %{method: method} = conn)
+       when is_function(settings, 1) and method in ["POST", "PATCH", "PUT", "DELETE"] do
+    settings = settings.(conn)
+
+    unless is_map(settings) and
+             Enum.all?(settings, fn {name, value} ->
+               is_binary(name) and is_binary(value) and
+                 Regex.match?(~r/\A[a-z_][a-z_0-9]*\.[a-z_][a-z_0-9]*\z/, name) and
+                 not String.starts_with?(name, ["request.", "response.", "pgrst."])
+             end) do
+      raise ArgumentError,
+            "write_settings must return string values keyed by non-reserved custom setting names"
+    end
+
+    Map.to_list(settings)
+  end
+
+  defp write_settings(_opts, _conn), do: []
 
   # The planner context, also stored in `conn.private[:pgrest_context]` for `after_load`.
   defp with_context(conn, opts) do

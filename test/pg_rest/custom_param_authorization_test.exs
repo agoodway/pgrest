@@ -35,6 +35,16 @@ defmodule PgRest.CustomParamAuthorizationTest do
       do: {:ok, where(query, [c], c.name == "Microsoft")}
   end
 
+  defmodule PersistedRowPolicy do
+    @moduledoc false
+    @behaviour PgRest.Authorization
+    @impl true
+    def authorize_query(_conn, _resource, op, query, _ctx) when op in [:create, :update],
+      do: {:ok, query, with_check: where(query, [c], c.name == "Microsoft")}
+
+    def authorize_query(_conn, _resource, :read, query, _ctx), do: {:ok, query}
+  end
+
   setup do
     register([KeylessClients])
     :ok
@@ -72,5 +82,22 @@ defmodule PgRest.CustomParamAuthorizationTest do
     conn = request("GET", "/clients?or_name=Apple", nil, [], authorization: NarrowingPolicy)
     assert conn.status == 401
     assert json(conn)["code"] == "42501"
+  end
+
+  for {method, path} <- [{"POST", "/clients"}, {"PATCH", "/clients?name=eq.Microsoft"}] do
+    test "#{method} refuses a keyless resource with a persisted-row check" do
+      response =
+        request(
+          unquote(method),
+          unquote(path),
+          %{"name" => "outside the persisted-row scope"},
+          [{"prefer", "return=minimal,tx=rollback"}],
+          authorization: PersistedRowPolicy,
+          tx_end: :commit_allow_override
+        )
+
+      assert response.status == 401, response.resp_body
+      assert json(response)["code"] == "42501"
+    end
   end
 end

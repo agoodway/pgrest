@@ -323,6 +323,7 @@ defmodule PgRest.Executor do
       authenticated?: Map.get(transaction, :authenticated?, false),
       role_settings: Map.get(transaction, :role_settings, []),
       gucs: Map.get(transaction, :gucs, []),
+      write_settings: Map.get(transaction, :write_settings, []),
       pre_request: Map.get(transaction, :pre_request)
     }
   end
@@ -445,6 +446,7 @@ defmodule PgRest.Executor do
         when result: term()
   def transaction(repo, prefer, fun, config \\ %{}) do
     nested? = repo.in_transaction?()
+    own_write_transaction(config, nested?)
 
     repo.transaction(
       fn ->
@@ -466,6 +468,12 @@ defmodule PgRest.Executor do
     exception -> {:error, translate(exception, config)}
   end
 
+  defp own_write_transaction(%{write_settings: [_ | _]}, true) do
+    raise ArgumentError, "write_settings requires PgRest to own the transaction"
+  end
+
+  defp own_write_transaction(_config, _nested?), do: :ok
+
   defp finish(repo, prefer, result) do
     if prefer.tx == :rollback or match?({:error, _}, result),
       do: repo.rollback({:pgrest_rollback, result}),
@@ -485,6 +493,7 @@ defmodule PgRest.Executor do
       constant([{"search_path", search_path(config)}]) ++
         for({name, value} <- Map.get(config, :role_settings, []), do: {:bound, name, value}) ++
         constant(Map.get(config, :gucs, []) ++ trailing) ++
+        for({name, value} <- Map.get(config, :write_settings, []), do: {:bound, name, value}) ++
         for({name, value} <- Map.get(config, :function_settings, []), do: {:bound, name, value})
 
     {selects, {params, _next}} = Enum.map_reduce(entries, {[], 1}, &set_config/2)

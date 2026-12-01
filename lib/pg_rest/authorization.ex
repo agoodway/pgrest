@@ -52,6 +52,13 @@ defmodule PgRest.Authorization do
   `GET /projects?select=*` under `columns: ["id"]` returns `[{"id":1}]`;
   PostgREST returns every granted column.
 
+  For `:create` and `:update`, `with_check:` may supply the predicate for persisted
+  rows. Build it from the callback's query to preserve the selected schema prefix.
+  The returned query still restricts existing rows, including upsert conflicts.
+  Omitting the option applies the returned query to both phases. The resource's
+  base scope applies to both. A write that requires both grants, such as merge
+  upsert or PUT, checks persisted rows against both grants.
+
   RPC `result_scope: :none` trusts the function for rows only: query-hook denials,
   column grants, count/aggregate grants and permission limits still apply without
   keyed row matching. PostgREST relies on function/database privileges and RLS.
@@ -84,7 +91,8 @@ defmodule PgRest.Authorization do
           columns: :all | [String.t()],
           limit: pos_integer() | nil,
           aggregates: boolean(),
-          count: boolean()
+          count: boolean(),
+          with_check: Ecto.Query.t()
         ]
   @callback authorize_query(Plug.Conn.t(), module(), query_operation(), Ecto.Query.t(), map()) ::
               {:ok, Ecto.Query.t()} | {:ok, Ecto.Query.t(), query_options()} | {:error, term()}

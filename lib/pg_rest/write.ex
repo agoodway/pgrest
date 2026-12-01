@@ -107,22 +107,23 @@ defmodule PgRest.Write do
     with %Ecto.Query{} = base <- ScopedSource.base_query(config.module, context, []),
          {:ok, policies} <- policy_sources(conn, config, ops, base, context),
          {:ok, write} <- combine_policies(operations, policies, config.module),
+         {:ok, with_check} <- write_check(operations, policies, write, config.module),
          read = Map.get_lazy(policies, {[], :read}, fn -> Apply.unrestricted(base) end),
          {:ok, target} <- Apply.combine(read, write, config.module, columns: :left),
          :ok <- policy_location(config, read.columns, located?, context) do
-      {:ok, write_state(policies, read, write, target, shown?)}
+      {:ok, write_state(policies, read, write, target, shown?, with_check)}
     else
       {:error, :denied} -> {:error, Error.table_denied(config, context)}
       {:error, _} = error -> error
     end
   end
 
-  defp write_state(policies, read, write, target, shown?) do
+  defp write_state(policies, read, write, target, shown?, with_check) do
     %{
       State.empty()
       | policies: Map.put(policies, {[], :read}, target),
         payload_columns: write.columns,
-        write_check: write.query,
+        write_check: with_check,
         read_check: read_check_source(shown?, read),
         hook?: true
     }
@@ -156,6 +157,25 @@ defmodule PgRest.Write do
   defp combine_policies([first | rest], policies, resource) do
     Result.reduce_ok(rest, Map.fetch!(policies, {[], first}), fn op, accumulated ->
       Apply.combine(accumulated, Map.fetch!(policies, {[], op}), resource)
+    end)
+  end
+
+  defp write_check(operations, policies, write, resource) do
+    scopes = Enum.map(operations, &Map.fetch!(policies, {[], &1}))
+
+    if Enum.any?(scopes, & &1.with_check) do
+      intersect_checks(scopes, resource)
+    else
+      {:ok, write.query}
+    end
+  end
+
+  defp intersect_checks(scopes, resource) do
+    [first | rest] = Enum.map(scopes, &(&1.with_check || &1.query))
+
+    Result.reduce_ok(rest, first, fn check, accumulated ->
+      with %Ecto.Query{} = scope <- ScopedSource.intersect(accumulated, check, resource),
+           do: {:ok, scope}
     end)
   end
 

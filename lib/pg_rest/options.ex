@@ -3,6 +3,7 @@ defmodule PgRest.Options do
   @defaults [
     registry: PgRest.Registry,
     context_builder: nil,
+    write_settings: nil,
     authorization: nil,
     require_filters_for_mutations: true,
     max_limit: nil,
