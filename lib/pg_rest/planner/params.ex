@@ -20,16 +20,37 @@ defmodule PgRest.Planner.Params do
   @write_only ~w(columns on_conflict)
   @paging ~w(limit offset)
   @skipped @shaping ++ @write_only
+  # The suffixes of an embed path's `order`, `limit` and `offset` (`rel.order`, `a.b.limit`).
+  @embed_suffixes ~w(.order .limit .offset)
 
   @doc """
   Whether `key` is never a plain filter or RPC argument: a reserved parameter, a logic key or an
   embed-path `order`/`limit`/`offset`.
   """
   @spec reserved_key?(String.t()) :: boolean()
-  def reserved_key?(key),
-    do:
-      key in reserved() or logic_key?(key) or
-        String.ends_with?(key, [".order", ".limit", ".offset"])
+  def reserved_key?(key), do: shaping_key?(key) or logic_key?(key)
+
+  @doc """
+  Whether `key` changes the shape or paging of a read rather than which rows match: a reserved
+  parameter (`select`, `order`, `limit`, `offset`, `columns`, `on_conflict`) or an embed path's
+  `order`, `limit` or `offset`.
+
+  Filter keys are false: columns, the logic keys `or` and `and` (also negated or behind an embed
+  path) and embedded filters. Use it to keep only the row-matching parameters of a request.
+
+      iex> PgRest.Planner.Params.shaping_key?("select")
+      true
+      iex> PgRest.Planner.Params.shaping_key?("items.limit")
+      true
+      iex> PgRest.Planner.Params.shaping_key?("or")
+      false
+      iex> PgRest.Planner.Params.shaping_key?("items.or")
+      false
+      iex> PgRest.Planner.Params.shaping_key?("order_total")
+      false
+  """
+  @spec shaping_key?(String.t()) :: boolean()
+  def shaping_key?(key), do: key in reserved() or embed_suffix(key) != nil
 
   @doc "The query parameters that never filter rows (`PgRest.Write` reads them too)."
   @spec reserved() :: [String.t()]
@@ -127,9 +148,7 @@ defmodule PgRest.Planner.Params do
     cond do
       key in ["limit", "offset"] -> []
       logic_key?(key) -> parsed(Filter.parse_logic_tree(key, value))
-      String.ends_with?(key, ".order") -> suffix_path(key, ".order")
-      String.ends_with?(key, ".limit") -> suffix_path(key, ".limit")
-      String.ends_with?(key, ".offset") -> suffix_path(key, ".offset")
+      suffix = embed_suffix(key) -> suffix_path(key, suffix)
       key in declared -> []
       true -> parsed(Filter.parse_filter(key, value))
     end
@@ -140,6 +159,8 @@ defmodule PgRest.Planner.Params do
   @doc "Whether `key` is a logic tree key (`or`, `and`, optionally behind an embed path)."
   @spec logic_key?(String.t()) :: boolean()
   def logic_key?(key), do: key in ["or", "and"] or String.ends_with?(key, [".or", ".and"])
+
+  defp embed_suffix(key), do: Enum.find(@embed_suffixes, &String.ends_with?(key, &1))
 
   defp parsed({:ok, {path, _tree}}), do: path
   defp parsed(_error), do: []
@@ -157,9 +178,7 @@ defmodule PgRest.Planner.Params do
   defp classify(key, value, declared, acc) do
     cond do
       logic_key?(key) -> add_logic(acc, key, value)
-      String.ends_with?(key, ".order") -> add_order(acc, key, value)
-      String.ends_with?(key, ".limit") -> add_path_range(acc, key, "limit", value)
-      String.ends_with?(key, ".offset") -> add_path_range(acc, key, "offset", value)
+      suffix = embed_suffix(key) -> add_embed_param(acc, key, suffix, value)
       key in declared -> {:ok, update_group(acc, [], &%{&1 | custom: [{key, value} | &1.custom]})}
       true -> add_filter(acc, key, value)
     end
@@ -176,6 +195,9 @@ defmodule PgRest.Planner.Params do
       {:ok, update_group(acc, path, &%{&1 | where: [condition | &1.where]})}
     end
   end
+
+  defp add_embed_param(acc, key, ".order", value), do: add_order(acc, key, value)
+  defp add_embed_param(acc, key, "." <> name, value), do: add_path_range(acc, key, name, value)
 
   defp add_order(acc, key, value) do
     with {:ok, path} <- path_of(key, ".order"),

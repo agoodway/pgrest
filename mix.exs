@@ -1,7 +1,7 @@
 defmodule PgRest.MixProject do
   use Mix.Project
 
-  @version "0.6.0"
+  @version "0.7.0"
   @source_url "https://github.com/agoodway/pgrest"
 
   def project do

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 (2026-12-04)
+
+### Added
+
+- `PgRest.Planner.Params.shaping_key?/1` tells a query-string key that changes a read's shape or paging (`select`, `order`, `limit`, `offset`, `columns`, `on_conflict`, and an embed path's `order`, `limit` or `offset`) from a filter key (columns, `or`, `and`, `not.*` and embedded filters), so a caller can keep only the row-matching parameters of a request.
+
 ## 0.6.0 (2026-12-01)
 
 ### Added
